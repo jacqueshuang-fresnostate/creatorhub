@@ -93,17 +93,36 @@ def sync_security(config):
         db.execute('UPDATE portal_state SET otp=%s WHERE id=1', (fingerprint,))
 
 
-def member_index(pool, query, number, issued_id=None):
-    """Page the server-side results; never load credentials into the console."""
+def member_index(pool, query, number, issued_id=None, *, status='', tier='', expiry=''):
+    """Filter before paginating. Never load credentials into the console."""
+    slots = ','.join('%s' for _ in pool)
+    now = int(time.time())
+    filters = ["slot<>%s", "INSTR(LOWER(CONCAT_WS(CHAR(0 USING utf8mb4),slot,login,label,email)),LOWER(%s))>0"]
+    params = [ADMIN, query.strip()]
+    if status == 'waiting':
+        filters.append(f'(workspace IS NULL OR workspace NOT IN ({slots}))')
+        params.extend(pool)
+    elif status in ('active', 'disabled', 'temporary'):
+        filters.append({'active': 'active=1 AND temporary=0', 'disabled': 'active=0',
+                        'temporary': 'active=1 AND temporary=1'}[status])
+    if tier:
+        filters.append("(CASE WHEN valid_until>%s THEN plan WHEN gift_until>%s THEN gift_plan ELSE 'free' END)=%s")
+        params.extend([now, now, tier])
+    if expiry in ('7', '30'):
+        filters.append('GREATEST(valid_until,gift_until)>%s AND GREATEST(valid_until,gift_until)<=%s')
+        params.extend([now, now + int(expiry) * 86400])
+    elif expiry == 'expired':
+        filters.append('GREATEST(valid_until,gift_until) BETWEEN 1 AND %s')
+        params.append(now)
     with database() as db:
-        slots = ','.join('%s' for _ in pool)
         summary = db.execute(f'''SELECT count(*) AS total, COUNT(CASE WHEN valid_until>%s THEN 1 END) AS paid,
             COUNT(CASE WHEN workspace IN ({slots}) THEN 1 END) AS assigned FROM owners WHERE slot<>%s''',
-                             (int(time.time()), *pool, ADMIN)).fetchone()
+                             (now, *pool, ADMIN)).fetchone()
         issued = db.execute('SELECT label FROM owners WHERE slot=%s', (issued_id,)).fetchone() if issued_id else None
-        rows = db.execute('''SELECT slot,workspace,login,label,email,temporary,active,plan,valid_until,gift_plan,gift_until
-            FROM owners WHERE slot<>%s AND INSTR(LOWER(CONCAT_WS(CHAR(0 USING utf8mb4),slot,login,label,email)), LOWER(%s))>0 ORDER BY seq DESC LIMIT 21 OFFSET %s''',
-                          (ADMIN, query.strip(), 20 * number)).fetchall()
+        rows = db.execute(f'''SELECT slot,workspace,login,label,email,temporary,active,plan,valid_until,gift_plan,gift_until,
+            EXISTS(SELECT 1 FROM orders o WHERE o.pending_slot=owners.slot) AS pending
+            FROM owners WHERE {" AND ".join(filters)} ORDER BY seq DESC LIMIT 21 OFFSET %s''',
+                          (*params, 20 * number)).fetchall()
         return summary, rows, issued['label'] if issued else ''
 
 
@@ -288,6 +307,57 @@ def join(pool, form):
         audit(db, member, '邀请码注册', member, f'#{row["id"]}')
 
 
+GRANT_DAYS = (30, 90, 180, 365)
+
+
+def grant_blocker(row, pool, pending, now):
+    if not row['active']:
+        return '会员已暂停，请先恢复会员。'
+    if row['workspace'] not in pool:
+        return '尚未分配工作台，分配后即可开通套餐。'
+    if row['valid_until'] > now:
+        return '付费订阅仍在有效期内，到期后可由管理员开通套餐。'
+    if pending:
+        return '存在待付款订单，请先核对订单状态。'
+    return ''
+
+
+def grant_version(row):
+    return f"{row['gift_plan'] or 'free'}:{row['gift_until']}"
+
+
+def _grant(db, row, pool, form):
+    from datetime import datetime
+
+    from .billing import CST, expire_transfers
+    slot = row['slot']
+    now = int(time.time())
+    expire_transfers(db, now, slot)
+    pending = db.execute('SELECT 1 FROM orders WHERE pending_slot=%s', (slot,)).fetchone()
+    reason = grant_blocker(row, pool, pending, now)
+    if reason:
+        raise Denied(reason)
+    if form.get('previous') != grant_version(row):
+        raise Denied('会员套餐已变更，请核对最新到期时间后再操作。')
+    code = form.get('plan')
+    active = row['gift_until'] > now
+    if code == 'free' and active:
+        until, action = 0, '取消管理员开通'
+    elif code in ('pro', 'business') and form.get('days') in {str(d) for d in GRANT_DAYS}:
+        until = max(now, row['gift_until']) + int(form['days']) * 86400
+        action = '开通会员套餐' if not active else ('续期会员套餐' if row['gift_plan'] == code else '切换会员套餐')
+    else:
+        raise Denied('请选择有效的套餐和开通时长。')
+    db.execute('UPDATE owners SET gift_plan=%s,gift_until=%s WHERE slot=%s',
+               (code if until else None, until, slot))
+    names = {item['code']: item['name'] for item in db.execute('SELECT code,name FROM plans')}
+    previous = names[row['gift_plan']] if active else names['free']
+    detail = f"{previous} → {names[code]}"
+    if until:
+        detail += f" · 增加 {form['days']} 天 · 到期 {datetime.fromtimestamp(until, CST):%Y-%m-%d %H:%M}"
+    audit(db, ADMIN, action, slot, detail)
+
+
 def manage(token, pool, form):
     """Admin-only writes. A suspended member retains ownership and all data."""
     slot, action = form.get('member'), form.get('action')
@@ -306,16 +376,9 @@ def manage(token, pool, form):
                 audit(db, ADMIN, '恢复会员' if action == 'enable' else '暂停会员', slot)
                 assign_waiting(db, pool)
                 return None
-            if action == 'gift':
+            if action == 'grant':
                 require_user(db, ADMIN, token, form.get('current', ''))
-                plan, days, now = form.get('plan'), form.get('days'), int(time.time())
-                if (plan not in ('free', 'pro', 'business') or days not in ('30', '90', '365')
-                        or row['valid_until'] > now or row['workspace'] not in pool or not row['active']
-                        or db.execute("SELECT 1 FROM orders WHERE slot=%s AND status='pending'", (slot,)).fetchone()):
-                    raise Denied('只能为已分配工作台且没有有效付费订阅或待付款订单的会员调整赠送权益。')
-                until = now + int(days) * 86400 if plan != 'free' else 0
-                db.execute('UPDATE owners SET gift_plan=%s,gift_until=%s WHERE slot=%s', (plan, until, slot))
-                audit(db, ADMIN, '调整赠送权益', slot, f'{plan} · {days} 天' if until else '取消赠送')
+                _grant(db, row, pool, form)
                 return None
             if action != 'reset':
                 raise Denied('未知会员操作。')

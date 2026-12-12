@@ -10,6 +10,7 @@ on:
       - 'frontend/**'
       - 'docker/**'
       - 'saas/**'
+      - 'tests/**'
       - 'Dockerfile'
       - '.dockerignore'
       - 'docker-compose*.yml'
@@ -60,6 +61,12 @@ jobs:
           tags: j-hub-flyway:check
           load: true
           cache-from: type=gha,scope=j-hub-flyway
+      - name: Run offline portal and deployment regression tests
+        run: |
+          docker run --rm --network none --entrypoint python \
+            -v "$PWD/tests:/opt/jhub/tests:ro" -v "$PWD/docker:/opt/jhub/docker:ro" \
+            -v "$PWD/docker-compose.saas.yml:/opt/jhub/docker-compose.saas.yml:ro" \
+            j-hub:check -m unittest discover -s /opt/jhub/tests -p 'test_*.py'
       - name: Check startup, authentication and API
         run: |
           docker run -d --name jhub-check --init -p 127.0.0.1:18080:8000 j-hub:check
@@ -114,13 +121,33 @@ jobs:
               assert admin.post('/admin/plans', data=edit).status_code == 303
               assert admin.post('/admin/plans', data=edit).status_code == 409
               assert 'CI 方案' in member.get('/plans').text
-              invite = admin.post('/admin/invites', data={'action':'create'})
-              code = re.search(r'<code>([^<]+)</code>', invite.text).group(1)
+              def field(html, name):
+                  return re.search(r'name="' + name + r'" value="([^"]*)"', html).group(1)
+              payload = dict(action='create', submission=field(admin.get('/admin/invites').text, 'submission'))
+              invite = admin.post('/admin/invites', data=payload)
+              assert invite.status_code == 303
+              receipt = invite.headers['location']
+              code = re.search(r'<code>([^<]+)</code>', admin.get(receipt).text).group(1)
+              assert code not in admin.get(receipt).text
+              assert admin.post('/admin/invites', data=payload).status_code == 400
               form = dict(code=code, label='CI', username='ci-member', password=pw, confirm=pw)
               assert member.post('/join', data=form).status_code == 200
               assert member.post('/join', data=form).status_code == 400
               assert member.post('/login', data=form).status_code == 303
               assert '进入工作台' in member.get('/member').text
+              directory = admin.get('/admin?q=ci-member').text
+              grant = dict(action='grant', plan='business', days='90', current=pw,
+                           **{key:field(directory,key) for key in ('submission','member','previous')})
+              result = admin.post('/admin/members?q=ci-member', data=grant)
+              assert result.status_code == 303
+              assert '套餐已更新' in admin.get(result.headers['location']).text
+              assert '管理员开通至' in member.get('/member').text
+              assert 'ci-member' in admin.get('/admin?tier=business').text
+              assert 'ci-member' not in admin.get('/admin?tier=free').text
+              assert admin.post('/admin/members', data=grant).status_code == 400
+              with database() as db:
+                  assert db.execute('SELECT COUNT(*) AS n FROM orders').one()['n'] == 0
+                  assert db.execute("SELECT gift_plan FROM owners WHERE login='ci-member'").one()['gift_plan'] == 'business'
               assert 'member-session.js' in member.get('/workspace').text
               assert member.get('/admin').status_code == admin.get('/api/settings').status_code == 403
               assert member.post('/admin/plans', data=edit).status_code == 403
@@ -150,7 +177,6 @@ jobs:
           images: ${{ env.IMAGE }}
           flavor: latest=false
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=ref,event=tag
             type=sha,format=long
       - uses: docker/metadata-action@v5
@@ -159,10 +185,10 @@ jobs:
           images: ${{ env.IMAGE }}-flyway
           flavor: latest=false
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=ref,event=tag
             type=sha,format=long
       - name: Publish matching Flyway image to GHCR
+        id: publish_flyway
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -174,6 +200,7 @@ jobs:
           cache-from: type=gha,scope=j-hub-flyway
           cache-to: type=gha,mode=max,scope=j-hub-flyway
       - name: Publish multi-architecture image to GHCR
+        id: publish_app
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -183,3 +210,27 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=j-hub
           cache-to: type=gha,mode=max,scope=j-hub
+      - name: Render the 1Panel release from the two published indexes and tested MySQL
+        env:
+          APP_DIGEST: ${{ steps.publish_app.outputs.digest }}
+          FLYWAY_DIGEST: ${{ steps.publish_flyway.outputs.digest }}
+        run: |
+          mysql=$(docker image inspect mysql:8.4 --format '{{index .RepoDigests 0}}')
+          python3 docker/deployment.py pin docker-compose.saas.yml \
+            "$IMAGE@$APP_DIGEST" "$IMAGE-flyway@$FLYWAY_DIGEST" "$mysql" > docker-compose.1panel.yml
+          docker compose -f docker-compose.1panel.yml config -q
+      - name: Upload the digest-locked 1Panel deployment
+        uses: actions/upload-artifact@v4
+        with:
+          name: j-hub-1panel-${{ github.sha }}
+          path: docker-compose.1panel.yml
+          if-no-files-found: error
+      # Mutable aliases are for local previews only. 1Panel installs use the artifact above.
+      - name: Update preview tags after both images are available
+        if: github.ref == 'refs/heads/main'
+        env:
+          APP_DIGEST: ${{ steps.publish_app.outputs.digest }}
+          FLYWAY_DIGEST: ${{ steps.publish_flyway.outputs.digest }}
+        run: |
+          docker buildx imagetools create -t "$IMAGE-flyway:latest" "$IMAGE-flyway@$FLYWAY_DIGEST"
+          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE@$APP_DIGEST"

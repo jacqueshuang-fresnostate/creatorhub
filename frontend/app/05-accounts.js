@@ -102,6 +102,7 @@ function enhanceMetaControl(input, kind) {
   panel.dataset.glasswork = "";
   panel.hidden = true;
   panel.setAttribute("role", "listbox");
+  panel.setAttribute("aria-label", query.getAttribute("aria-label"));
   panel.id = `meta-options-${input.id || Math.random().toString(36).slice(2)}`;
   query.setAttribute("role", "combobox");
   query.setAttribute("aria-controls", panel.id);
@@ -113,7 +114,9 @@ function enhanceMetaControl(input, kind) {
   wrap.appendChild(arrow);
   wrap.appendChild(panel);
 
+  // Keep the editable query separate from the last committed group.
   let selected = kind === "tags" ? parseTags(initial) : String(initial || "").trim();
+  let composing = false;
   function syncHidden() {
     input.value = kind === "tags" ? selected.join(",") : selected;
   }
@@ -139,7 +142,7 @@ function enhanceMetaControl(input, kind) {
       box.insertBefore(chip, query);
     });
   }
-  function choose(value, create = false) {
+  function choose(value) {
     value = String(value || "").trim().slice(0, kind === "group" ? 40 : 24);
     if (kind === "group") {
       selected = value;
@@ -166,12 +169,13 @@ function enhanceMetaControl(input, kind) {
     option.setAttribute("aria-selected", isSelected ? "true" : "false");
     const mark = document.createElement("span");
     mark.className = "mark";
+    mark.setAttribute("aria-hidden", "true");
     mark.textContent = clear ? "×" : create ? "+" : isSelected ? "✓" : "";
     const text = document.createElement("span");
     text.textContent = label;
     option.append(mark, text);
     option.addEventListener("mousedown", event => event.preventDefault());
-    option.addEventListener("click", () => choose(value, create));
+    option.addEventListener("click", () => choose(value));
     panel.appendChild(option);
   }
   function renderPanel() {
@@ -180,19 +184,17 @@ function enhanceMetaControl(input, kind) {
     const rawQuery = query.value.trim();
     const needle = (kind === "group" && rawQuery === selected)
       ? "" : rawQuery.toLocaleLowerCase();
-    let values = metaCatalog(kind);
-    if (kind === "tags") values = [...new Set([...selected, ...values])];
-    values = values.filter(value => !needle || value.toLocaleLowerCase().includes(needle));
-    if (kind === "group" && !needle && selected) {
-      addOption("", "不设置分组", { clear: true });
-    }
+    const current = kind === "tags" ? selected : selected ? [selected] : [];
+    const values = [...new Set([...current, ...metaCatalog(kind)])]
+      .filter(value => !needle || value.toLocaleLowerCase().includes(needle));
     values.forEach(value => addOption(value, value, {
       isSelected: kind === "group" ? selected === value : selected.includes(value),
     }));
-    const raw = rawQuery;
-    const exact = metaCatalog(kind).some(value => value.toLocaleLowerCase() === raw.toLocaleLowerCase());
-    if (raw && !exact && (kind === "group" ? raw !== selected : !selected.includes(raw))) {
-      addOption(raw, `新建${kind === "group" ? "分组" : "标签"}“${raw}”`, { create: true });
+    if (rawQuery && !values.some(value => value.toLocaleLowerCase() === rawQuery.toLocaleLowerCase())) {
+      addOption(rawQuery, `新建${kind === "group" ? "分组" : "标签"}“${rawQuery}”`, { create: true });
+    }
+    if (kind === "group" && !needle && selected) {
+      addOption("", "不设置分组", { clear: true });
     }
     if (!panel.children.length) {
       const empty = document.createElement("div");
@@ -226,8 +228,11 @@ function enhanceMetaControl(input, kind) {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }
     else if (kind === "group") {
+      const changed = selected !== raw;
       selected = raw.slice(0, 40);
+      query.value = selected;
       syncHidden();
+      if (changed) input.dispatchEvent(new Event("change", { bubbles: true }));
     }
   }
   const control = {
@@ -242,20 +247,24 @@ function enhanceMetaControl(input, kind) {
   };
   input._metaControl = control;
   query.addEventListener("focus", open);
-  query.addEventListener("input", () => {
-    if (kind === "group") {
-      selected = query.value.trim().slice(0, 40);
-      syncHidden();
-    } else if (/[,，、;；]$/.test(query.value)) {
+  function onInput(event) {
+    if (composing || event.isComposing) return;
+    if (kind === "tags" && /[,，、;；]$/.test(query.value)) {
       parseTags(query.value).forEach(tag => {
         if (!selected.includes(tag) && selected.length < 12) selected.push(tag);
       });
       query.value = ""; syncHidden(); renderTokens();
     }
     open();
+  }
+  query.addEventListener("input", onInput);
+  query.addEventListener("compositionstart", () => { composing = true; });
+  query.addEventListener("compositionend", event => {
+    composing = false;
+    if (document.activeElement === query) onInput(event);
   });
   query.addEventListener("keydown", event => {
-    if (event.isComposing) return;
+    if (composing || event.isComposing || event.keyCode === 229) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (panel.hidden) open();
@@ -273,16 +282,19 @@ function enhanceMetaControl(input, kind) {
       const active = !panel.hidden && panel.querySelector(".active");
       if (active) { active.click(); return; }
       const raw = query.value.trim();
-      if (raw) choose(raw, true);
-      else if (kind === "group") close();
+      if (raw || kind === "group") choose(raw);
     } else if (event.key === "Backspace" && kind === "tags" && !query.value && selected.length) {
       selected.pop(); syncHidden(); renderTokens(); renderPanel();
     } else if (event.key === "Escape" && !panel.hidden) {
       event.preventDefault(); event.stopPropagation();
+      if (kind === "group") query.value = selected;
       close();
     }
   });
-  query.addEventListener("blur", close);
+  query.addEventListener("blur", () => {
+    if (kind === "group") commit();
+    close();
+  });
   query.addEventListener("click", () => { if (panel.hidden) open(); });
   box.addEventListener("mousedown", event => {
     if (event.target !== query && !event.target.closest(".meta-token button")) {

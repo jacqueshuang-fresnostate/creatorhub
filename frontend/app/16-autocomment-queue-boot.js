@@ -2046,6 +2046,7 @@ window.addEventListener("scroll", () => {
   requestAnimationFrame(() => {
     const visible = window.scrollY > 520, button = $("backtop");
     button.classList.toggle("show", visible);
+    button.toggleAttribute("data-glasswork", visible);
     button.tabIndex = visible ? 0 : -1;
     button.setAttribute("aria-hidden", String(!visible));
     _backTopTick = false;

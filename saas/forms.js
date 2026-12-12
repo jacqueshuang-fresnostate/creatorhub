@@ -57,3 +57,73 @@
 
   document.querySelector('.form-error')?.focus();
 })();
+
+// The gateway validates every change. These previews never supply an expiry date.
+(() => {
+  const dialog = document.querySelector('dialog.confirm-action');
+  if (!dialog) return;
+  const clock = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', hourCycle: 'h23', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+  function preview(form) {
+    const plan = form.elements.plan;
+    const days = form.elements.days;
+    const cancel = plan.value === 'free';
+    const until = Number(form.dataset.until) * 1000;
+    const now = Date.now();
+    const renewing = until > now;
+    const label = cancel ? '取消开通' : !renewing ? '开通套餐' :
+      form.dataset.current === plan.value ? '续期套餐' : '切换套餐';
+    const end = Math.max(now, until) + Number(days.value) * 86400000;
+    const detail = cancel ? '立即恢复免费档，剩余开通时间将清零。' :
+      (renewing ? '从原到期日顺延，' : '') + '预计至 ' + clock.format(end) + '（北京时间）。';
+    const button = form.querySelector('button[value=grant]');
+    if (button.textContent !== label) button.textContent = label;
+    const hint = form.querySelector('.grant-preview');
+    const text = detail + '不生成订单，不计入实收。';
+    if (hint.textContent !== text) hint.textContent = text;
+    days.disabled = cancel;
+    return cancel ? detail : plan.selectedOptions[0].textContent + ' · ' + days.value + ' 天。' + detail;
+  }
+  for (const form of document.querySelectorAll('form.grant')) {
+    // WebKit fires password change between pointerdown and click. Replacing
+    // the button text at that point can swallow the first click.
+    for (const select of form.querySelectorAll('select')) {
+      select.addEventListener('change', () => preview(form));
+    }
+    form.closest('details').addEventListener('toggle', event => {
+      if (event.target.open) preview(form);
+    });
+    preview(form);
+  }
+  const warnings = {
+    reset: '原密码和现有登录会话将立即失效。临时密码仅显示一次。',
+    disable: '会员将无法登录。已提交的后台任务仍会继续，数据和工作台将保留。',
+    enable: '该会员将恢复登录权限。',
+  };
+  for (const form of document.querySelectorAll('form[data-member]')) {
+    let confirmed = false;
+    form.addEventListener('submit', event => {
+      if (confirmed) return;
+      const button = event.submitter;
+      if (!button) return;
+      const info = button.value === 'grant' ? preview(form) : warnings[button.value];
+      const message = form.dataset.member + ' · ' + info;
+      if (!dialog.showModal) {
+        if (!window.confirm(message)) event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      dialog.querySelector('h2').textContent = '确认' + button.textContent;
+      dialog.querySelector('p').textContent = message;
+      dialog.returnValue = '';
+      dialog.addEventListener('close', () => {
+        if (dialog.returnValue !== 'ok') return;
+        confirmed = true;
+        try { form.requestSubmit(button); } finally { confirmed = false; }
+      }, { once: true });
+      dialog.showModal();
+    });
+  }
+})();

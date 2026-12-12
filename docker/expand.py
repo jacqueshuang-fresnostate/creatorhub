@@ -13,6 +13,9 @@ def expand(compose, count):
     names = gateway['environment']['JHUB_WORKSPACES'].split(',')
     if count < len(names):
         raise ValueError('不支持缩容。请保留已有会员的全部数据卷和服务。')
+    # A customized pre-upgrade template may lack the migration gate.
+    for worker in [compose['x-workspace'], *(services[name] for name in names)]:
+        worker.setdefault('depends_on', {})['flyway'] = {'condition': 'service_completed_successfully'}
     for i in range(len(names), count):
         suffix = string.ascii_lowercase[i] if i < 26 else str(i + 1)
         name = 'team-' + suffix

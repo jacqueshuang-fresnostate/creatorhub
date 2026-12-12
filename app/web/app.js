@@ -1425,10 +1425,34 @@ function focusPopupItem(item, panel) {
 function focusAdjacentControl(origin, backwards = false) {
   const nodes = [...document.querySelectorAll(
     'button:not([disabled]),a[href],input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])'
-  )].filter(node => node.offsetParent !== null && !node.classList.contains("cs-native") && !node.classList.contains("dt-native") && !node.closest(".cs-panel,.dt-panel"));
+  )].filter(node => node.tabIndex >= 0 && node.offsetParent !== null && !node.closest(".cs-panel,.dt-panel"));
   const index = nodes.indexOf(origin);
   const next = nodes[index + (backwards ? -1 : 1)];
   if (next) requestAnimationFrame(() => next.focus({ preventScroll: true }));
+}
+// The native input is hidden from assistive technology. Expose both its name
+// and the displayed value on the replacement button, including after a reset.
+function bindPickerLabel(input, trigger, fallback) {
+  const label = input.id ? document.querySelector(`label[for="${input.id}"]`) : null;
+  const placeholder = input.getAttribute("aria-label") || label?.textContent.trim() || fallback;
+  const description = input.getAttribute("aria-describedby");
+  if (description) trigger.setAttribute("aria-describedby", description);
+  const display = trigger.firstElementChild;
+  if (label) {
+    if (!label.id) label.id = `label-${input.id}`;
+    display.id = `value-${input.id}`;
+    label.addEventListener("click", e => { e.preventDefault(); trigger.focus(); });
+  }
+  function setText(value) {
+    display.textContent = value;
+    if (label) {
+      const includeValue = value && value.trim() !== label.textContent.trim();
+      trigger.setAttribute("aria-labelledby", includeValue ? `${label.id} ${display.id}` : label.id);
+    } else {
+      trigger.setAttribute("aria-label", value && value !== placeholder ? `${placeholder}，${value}` : placeholder);
+    }
+  }
+  return { placeholder, setText };
 }
 function enhanceSelect(sel) {
   // React owns the assistant and matrix islands' native controls; reparenting them breaks updates.
@@ -1452,19 +1476,13 @@ function enhanceSelect(sel) {
     `<svg class="cs-arr" aria-hidden="true"><use href="#i-chevron"/></svg>`;
   trg.setAttribute("aria-haspopup", "listbox");
   trg.setAttribute("aria-expanded", "false");
-  const labelEl = sel.id ? document.querySelector(`label[for="${sel.id}"]`) : null;
-  const selectLabel = sel.getAttribute("aria-label") || (labelEl || {}).textContent || "选择选项";
-  if (labelEl) {
-    if (!labelEl.id) labelEl.id = `label-${sel.id}`;
-    trg.setAttribute("aria-labelledby", labelEl.id);
-    labelEl.addEventListener("click", e => { e.preventDefault(); trg.focus(); });
-  } else trg.setAttribute("aria-label", selectLabel.trim());
+  const { placeholder: selectLabel, setText } = bindPickerLabel(sel, trg, "选择选项");
   wrap.appendChild(trg);
   let panel = null, typeBuffer = "", typeTimer = null, anchor = null;
 
   function sync() {
     const o = sel.options[sel.selectedIndex];
-    trg.querySelector(".cs-lbl").textContent = o ? o.textContent : "";
+    setText(o ? o.textContent : "");
     trg.classList.toggle("ph", !o || o.value === "");
     trg.disabled = !!sel.disabled;
     trg.setAttribute("aria-disabled", sel.disabled ? "true" : "false");
@@ -1618,12 +1636,13 @@ function csSyncAll() { document.querySelectorAll("select[data-cs]").forEach(s =>
 // ─── 自定义 tooltip:接管原生 title(首次 hover 时把 title 转 data-tip,避免系统提示)───
 const _tip = document.createElement("div");
 _tip.className = "tip";
-_tip.dataset.glasswork = "";
+_tip.setAttribute("aria-hidden", "true");
 document.body.appendChild(_tip);
 let _tipTarget = null, _tipTimer = null;
 function _tipShow(el) {
   const text = el.getAttribute("data-tip");
   if (!text || !el.isConnected) { _tipHide(); return; }
+  _tip.dataset.glasswork = "";
   _tip.textContent = text;
   const r = el.getBoundingClientRect(), tr = _tip.getBoundingClientRect();
   let below = false, top = r.top - tr.height - 8;
@@ -1633,7 +1652,12 @@ function _tipShow(el) {
   _tip.classList.toggle("below", below);
   _tip.classList.add("show");
 }
-function _tipHide() { _tip.classList.remove("show"); _tipTarget = null; clearTimeout(_tipTimer); }
+function _tipHide() {
+  _tip.classList.remove("show");
+  _tip.removeAttribute("data-glasswork");
+  _tipTarget = null;
+  clearTimeout(_tipTimer);
+}
 const _tipNoHover = () => window.matchMedia && window.matchMedia("(hover: none), (pointer: coarse)").matches;
 document.addEventListener("mouseover", e => {
   const el = e.target.closest && e.target.closest("[title],[data-tip]");
@@ -1685,21 +1709,15 @@ function enhanceDateTime(inp) {
   inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
   inp.className = "dt-native"; inp.removeAttribute("style");
   inp.tabIndex = -1; inp.setAttribute("aria-hidden", "true");
-  const labelEl = inp.id ? document.querySelector(`label[for="${inp.id}"]`) : null;
-  const ph = inp.getAttribute("aria-label") || (labelEl || {}).textContent || "选择日期时间";
   const trg = document.createElement("button");
   trg.type = "button"; trg.className = "dt-trg";
   trg.innerHTML = `<span class="dt-lbl"></span>` +
     `<svg class="dt-ic" aria-hidden="true"><use href="#i-calendar"/></svg>`;
   trg.setAttribute("aria-haspopup", "dialog"); trg.setAttribute("aria-expanded", "false");
-  if (labelEl) {
-    if (!labelEl.id) labelEl.id = `label-${inp.id}`;
-    trg.setAttribute("aria-labelledby", labelEl.id);
-    labelEl.addEventListener("click", e => { e.preventDefault(); trg.focus(); });
-  } else trg.setAttribute("aria-label", ph.trim());
+  const { placeholder: ph, setText } = bindPickerLabel(inp, trg, "选择日期时间");
   wrap.appendChild(trg);
   let panel = null, anchor = null;
-  function sync() { const d = _dtParse(inp.value); trg.querySelector(".dt-lbl").textContent = d ? _dtDisp(d) : ph; trg.classList.toggle("ph", !d); trg.disabled = !!inp.disabled; }
+  function sync() { const d = _dtParse(inp.value); setText(d ? _dtDisp(d) : ph); trg.classList.toggle("ph", !d); trg.disabled = !!inp.disabled; }
   function close() { if (panel) { panel.remove(); panel = null; } if (_openDateClose === close) _openDateClose = null; wrap.classList.remove("open"); trg.setAttribute("aria-expanded", "false"); trg.removeAttribute("aria-controls"); window.removeEventListener("scroll", onScroll, true); window.removeEventListener("resize", close); document.removeEventListener("mousedown", onDoc, true); }
   function onDoc(e) { if (!wrap.contains(e.target) && (!panel || !panel.contains(e.target))) close(); }
   function onScroll(e) {
@@ -1750,12 +1768,14 @@ function enhanceDateTime(inp) {
       const days = new Date(y, m + 1, 0).getDate();
       const t = new Date();
       const chosenHere = chosen && chosen.getFullYear() === y && chosen.getMonth() === m;
+      const todayHere = t.getFullYear() === y && t.getMonth() === m;
+      const focusDay = chosenHere ? chosen.getDate() : todayHere ? t.getDate() : 1;
       let cells = "";
       for (let i = 0; i < lead; i++) cells += `<span class="dt-day off"></span>`;
       for (let d = 1; d <= days; d++) {
-        const today = t.getFullYear() === y && t.getMonth() === m && t.getDate() === d;
-        const sel = chosen && chosen.getFullYear() === y && chosen.getMonth() === m && chosen.getDate() === d;
-        cells += `<button type="button" class="dt-day${today ? " today" : ""}${sel ? " sel" : ""}" data-d="${d}" tabindex="${sel || (!chosenHere && d === 1) ? 0 : -1}" aria-label="${y} 年 ${m + 1} 月 ${d} 日${today ? "，今天" : ""}"${sel ? ' aria-current="date"' : ""}>${d}</button>`;
+        const today = todayHere && t.getDate() === d;
+        const sel = !!chosenHere && chosen.getDate() === d;
+        cells += `<button type="button" class="dt-day${today ? " today" : ""}${sel ? " sel" : ""}" data-d="${d}" tabindex="${d === focusDay ? 0 : -1}" aria-label="${y} 年 ${m + 1} 月 ${d} 日${today ? "，今天" : ""}" aria-pressed="${sel}"${today ? ' aria-current="date"' : ""}>${d}</button>`;
       }
       panel.innerHTML =
         `<div class="dt-head"><button type="button" class="dt-nav" data-nav="-1" aria-label="上个月">${ic("i-prev")}</button>` +
@@ -1769,8 +1789,7 @@ function enhanceDateTime(inp) {
       panel.querySelectorAll(".dt-day[data-d]").forEach(c => c.onclick = () => { h = getH(); mi = getM(); chosen = new Date(view.getFullYear(), view.getMonth(), +c.dataset.d, h, mi); render(); });
       if (panel.isConnected) requestAnimationFrame(() => {
         if (panel) position();
-        const day = panel && (panel.querySelector(".dt-day.sel") || panel.querySelector(".dt-day[data-d]"));
-        if (day) focusPopupItem(day, panel);
+        focusPopupItem(panel?.querySelector('.dt-day[tabindex="0"]'), panel);
       });
     }
     function commit(d) { inp.value = d ? _dtFmt(d) : ""; inp.dispatchEvent(new Event("change", { bubbles: true })); sync(); close(); trg.focus({ preventScroll: true }); }
@@ -1794,7 +1813,11 @@ function enhanceDateTime(inp) {
         const index = days.indexOf(e.target);
         const delta = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" ? -7 : e.key === "ArrowDown" ? 7 : 0;
         const target = e.key === "Home" ? days[0] : e.key === "End" ? days[days.length - 1] : days[Math.max(0, Math.min(days.length - 1, index + delta))];
-        if (target) focusPopupItem(target, panel);
+        if (target) {
+          e.target.tabIndex = -1;
+          target.tabIndex = 0;
+          focusPopupItem(target, panel);
+        }
         return;
       }
       if (e.key === "Tab") {
@@ -1807,7 +1830,7 @@ function enhanceDateTime(inp) {
     });
     window.addEventListener("scroll", onScroll, true); window.addEventListener("resize", close);
     setTimeout(() => document.addEventListener("mousedown", onDoc, true), 0);
-    setTimeout(() => { const day = panel && (panel.querySelector(".dt-day.sel") || panel.querySelector(".dt-day[data-d]")); if (day) focusPopupItem(day, panel); }, 0);
+    setTimeout(() => focusPopupItem(panel?.querySelector('.dt-day[tabindex="0"]'), panel), 0);
   }
   trg.addEventListener("click", e => { e.preventDefault(); panel ? close() : open(); });
   inp.addEventListener("change", sync);
@@ -4901,6 +4924,7 @@ function enhanceMetaControl(input, kind) {
   panel.dataset.glasswork = "";
   panel.hidden = true;
   panel.setAttribute("role", "listbox");
+  panel.setAttribute("aria-label", query.getAttribute("aria-label"));
   panel.id = `meta-options-${input.id || Math.random().toString(36).slice(2)}`;
   query.setAttribute("role", "combobox");
   query.setAttribute("aria-controls", panel.id);
@@ -4912,7 +4936,9 @@ function enhanceMetaControl(input, kind) {
   wrap.appendChild(arrow);
   wrap.appendChild(panel);
 
+  // Keep the editable query separate from the last committed group.
   let selected = kind === "tags" ? parseTags(initial) : String(initial || "").trim();
+  let composing = false;
   function syncHidden() {
     input.value = kind === "tags" ? selected.join(",") : selected;
   }
@@ -4938,7 +4964,7 @@ function enhanceMetaControl(input, kind) {
       box.insertBefore(chip, query);
     });
   }
-  function choose(value, create = false) {
+  function choose(value) {
     value = String(value || "").trim().slice(0, kind === "group" ? 40 : 24);
     if (kind === "group") {
       selected = value;
@@ -4965,12 +4991,13 @@ function enhanceMetaControl(input, kind) {
     option.setAttribute("aria-selected", isSelected ? "true" : "false");
     const mark = document.createElement("span");
     mark.className = "mark";
+    mark.setAttribute("aria-hidden", "true");
     mark.textContent = clear ? "×" : create ? "+" : isSelected ? "✓" : "";
     const text = document.createElement("span");
     text.textContent = label;
     option.append(mark, text);
     option.addEventListener("mousedown", event => event.preventDefault());
-    option.addEventListener("click", () => choose(value, create));
+    option.addEventListener("click", () => choose(value));
     panel.appendChild(option);
   }
   function renderPanel() {
@@ -4979,19 +5006,17 @@ function enhanceMetaControl(input, kind) {
     const rawQuery = query.value.trim();
     const needle = (kind === "group" && rawQuery === selected)
       ? "" : rawQuery.toLocaleLowerCase();
-    let values = metaCatalog(kind);
-    if (kind === "tags") values = [...new Set([...selected, ...values])];
-    values = values.filter(value => !needle || value.toLocaleLowerCase().includes(needle));
-    if (kind === "group" && !needle && selected) {
-      addOption("", "不设置分组", { clear: true });
-    }
+    const current = kind === "tags" ? selected : selected ? [selected] : [];
+    const values = [...new Set([...current, ...metaCatalog(kind)])]
+      .filter(value => !needle || value.toLocaleLowerCase().includes(needle));
     values.forEach(value => addOption(value, value, {
       isSelected: kind === "group" ? selected === value : selected.includes(value),
     }));
-    const raw = rawQuery;
-    const exact = metaCatalog(kind).some(value => value.toLocaleLowerCase() === raw.toLocaleLowerCase());
-    if (raw && !exact && (kind === "group" ? raw !== selected : !selected.includes(raw))) {
-      addOption(raw, `新建${kind === "group" ? "分组" : "标签"}“${raw}”`, { create: true });
+    if (rawQuery && !values.some(value => value.toLocaleLowerCase() === rawQuery.toLocaleLowerCase())) {
+      addOption(rawQuery, `新建${kind === "group" ? "分组" : "标签"}“${rawQuery}”`, { create: true });
+    }
+    if (kind === "group" && !needle && selected) {
+      addOption("", "不设置分组", { clear: true });
     }
     if (!panel.children.length) {
       const empty = document.createElement("div");
@@ -5025,8 +5050,11 @@ function enhanceMetaControl(input, kind) {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }
     else if (kind === "group") {
+      const changed = selected !== raw;
       selected = raw.slice(0, 40);
+      query.value = selected;
       syncHidden();
+      if (changed) input.dispatchEvent(new Event("change", { bubbles: true }));
     }
   }
   const control = {
@@ -5041,20 +5069,24 @@ function enhanceMetaControl(input, kind) {
   };
   input._metaControl = control;
   query.addEventListener("focus", open);
-  query.addEventListener("input", () => {
-    if (kind === "group") {
-      selected = query.value.trim().slice(0, 40);
-      syncHidden();
-    } else if (/[,，、;；]$/.test(query.value)) {
+  function onInput(event) {
+    if (composing || event.isComposing) return;
+    if (kind === "tags" && /[,，、;；]$/.test(query.value)) {
       parseTags(query.value).forEach(tag => {
         if (!selected.includes(tag) && selected.length < 12) selected.push(tag);
       });
       query.value = ""; syncHidden(); renderTokens();
     }
     open();
+  }
+  query.addEventListener("input", onInput);
+  query.addEventListener("compositionstart", () => { composing = true; });
+  query.addEventListener("compositionend", event => {
+    composing = false;
+    if (document.activeElement === query) onInput(event);
   });
   query.addEventListener("keydown", event => {
-    if (event.isComposing) return;
+    if (composing || event.isComposing || event.keyCode === 229) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (panel.hidden) open();
@@ -5072,16 +5104,19 @@ function enhanceMetaControl(input, kind) {
       const active = !panel.hidden && panel.querySelector(".active");
       if (active) { active.click(); return; }
       const raw = query.value.trim();
-      if (raw) choose(raw, true);
-      else if (kind === "group") close();
+      if (raw || kind === "group") choose(raw);
     } else if (event.key === "Backspace" && kind === "tags" && !query.value && selected.length) {
       selected.pop(); syncHidden(); renderTokens(); renderPanel();
     } else if (event.key === "Escape" && !panel.hidden) {
       event.preventDefault(); event.stopPropagation();
+      if (kind === "group") query.value = selected;
       close();
     }
   });
-  query.addEventListener("blur", close);
+  query.addEventListener("blur", () => {
+    if (kind === "group") commit();
+    close();
+  });
   query.addEventListener("click", () => { if (panel.hidden) open(); });
   box.addEventListener("mousedown", event => {
     if (event.target !== query && !event.target.closest(".meta-token button")) {
@@ -22789,6 +22824,7 @@ window.addEventListener("scroll", () => {
   requestAnimationFrame(() => {
     const visible = window.scrollY > 520, button = $("backtop");
     button.classList.toggle("show", visible);
+    button.toggleAttribute("data-glasswork", visible);
     button.tabIndex = visible ? 0 : -1;
     button.setAttribute("aria-hidden", String(!visible));
     _backTopTick = false;

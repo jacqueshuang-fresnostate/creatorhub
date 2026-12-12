@@ -3,7 +3,7 @@ import time
 from datetime import datetime
 from html import escape
 from secrets import token_hex
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from starlette.responses import HTMLResponse
 
@@ -183,7 +183,8 @@ def join(*, error='', username='', label=''):
     <p class="help">已有账号？<a href="/">会员登录</a></p>''', cover='lane', status=400 if error else 200)
 
 
-def invitations(number, code=None):
+def invitations(number, code, submission):
+    once = f'<input type="hidden" name="submission" value="{escape(submission)}">'
     records = accounts.invitations(number)
     banner = ''
     if code:
@@ -198,12 +199,12 @@ def invitations(number, code=None):
             state = '已撤销' if item['revoked'] else '已过期'
         else:
             state = '待使用'
-            action = f'''<form action="/admin/invites" method="post"><input type="hidden" name="id" value="{item['id']}">
+            action = f'''<form action="/admin/invites" method="post">{once}<input type="hidden" name="id" value="{item['id']}">
             <button name="action" value="revoke" class="subtle">撤销邀请</button></form>'''
         rows.append(f'''<div class="row"><div><b>邀请 #{item['id']}</b><small>有效至 {stamp(item['expires'])}</small></div>
         <span>{state}</span>{action}</div>''')
     return page('邀请码', f'''<div class="line"><h1>邀请码</h1>
-        <form action="/admin/invites" method="post"><button name="action" value="create">生成邀请码</button></form></div>
+        <form action="/admin/invites" method="post">{once}<button name="action" value="create">生成邀请码</button></form></div>
         <p>一个邀请码可注册一位会员，7 天内有效。无可用工作台时，会员会进入待分配队列。</p>
         {banner}<article class="ledger" data-glasswork aria-label="邀请记录">{''.join(rows) or '<p class="empty">本页暂无邀请记录。</p>'}</article>
         {pager(number, len(records) > 20)}''', wide=True, admin=True)
@@ -279,16 +280,68 @@ def metrics(items):
     return f'<dl class="metrics" data-glasswork>{cells}</dl>'
 
 
-def membership(user, config):
-    plan = billing.current_plan(user)
+def membership(user, config, now=None):
+    now = int(time.time()) if now is None else now
+    plan = billing.current_plan(user, now)
     if plan == 'free':
         return escape(config.plans[plan].name), '长期有效' if not user['valid_until'] and not user['gift_until'] else '原权益已到期，数据保留'
-    term = ('有效至 ' + stamp(user['valid_until']) if user['valid_until'] > time.time()
-            else '赠送至 ' + stamp(user['gift_until']))
+    paid = user['valid_until'] > now
+    end = stamp(user['valid_until'] if paid else user['gift_until'])
+    term = ('付费至 ' if paid else '管理员开通至 ') + f'<time>{end}</time>'
     return escape(config.plans[plan].name), term
 
 
-def member_row(user, config, pool):
+MEMBER_STATES = {'active': '正常', 'temporary': '待改密', 'disabled': '已停用', 'waiting': '待分配工作台'}
+EXPIRIES = {'7': '7 天内到期', '30': '30 天内到期', 'expired': '已到期'}
+
+
+def member_filters(params):
+    return {key: value for key, value in (
+        ('q', params.get('q', '')[:80].strip()),
+        ('status', params.get('status') if params.get('status') in MEMBER_STATES else ''),
+        ('tier', params.get('tier') if params.get('tier') in plan_catalog.PLAN_CODES else ''),
+        ('expiry', params.get('expiry') if params.get('expiry') in EXPIRIES else ''),
+    ) if value}
+
+
+def directory_url(filters, number, *, edit=False, receipt=None):
+    params = dict(filters)
+    if number:
+        params['page'] = number
+    if receipt:
+        params['receipt'] = receipt
+    return ('/admin/members' if edit else '/admin') + ('?' + urlencode(params) if params else '')
+
+
+def options(choices, selected):
+    return ''.join(f'<option value="{escape(value)}"{" selected" if selected == value else ""}>{escape(label)}</option>'
+                   for value, label in choices.items())
+
+
+def grant_form(user, config, pool, now, target, fields, submitted):
+    reason = accounts.grant_blocker(user, pool, user['pending'], now)
+    if reason:
+        return f'<p class="grant-block"><b>开通套餐</b> {escape(reason)}</p>'
+    active = user['gift_until'] > now
+    plans = {code: tier.name for code, tier in config.plans.items() if code != 'free'}
+    if active:
+        plans['free'] = '取消开通，恢复免费档'
+    current = user['gift_plan'] if active else ''
+    selected = submitted.get('plan', current)
+    durations = {str(d): f'{d} 天' for d in accounts.GRANT_DAYS}
+    action = '续期或切换套餐' if active else '开通套餐'
+    hint = ('从原到期日顺延，切换套餐立即生效。' if active else '从现在起生效。') + '不生成订单，不计入实收。'
+    return f'''<form method="post" class="grant" action="{target}" data-until="{user['gift_until']}"
+        data-current="{escape(current)}" data-member="{escape(user['label'])}">{fields}
+        <input type="hidden" name="previous" value="{escape(accounts.grant_version(user))}">
+        <label>会员套餐<select name="plan">{options(plans, selected)}</select></label>
+        <label>开通时长<select name="days">{options(durations, submitted.get('days', '30'))}</select></label>
+        <label>管理员密码<input type="password" name="current" autocomplete="current-password" maxlength="128" required></label>
+        <button name="action" value="grant">{action}</button>
+        <small class="grant-preview" aria-live="polite">{hint}</small></form>'''
+
+
+def member_row(user, config, pool, now, target, submission, result):
     name = escape(user['label'])
     account = escape(user['login'])
     member = escape(user['slot'])
@@ -296,11 +349,12 @@ def member_row(user, config, pool):
     status_class = 'active' if state == '正常' else 'disabled' if not user['active'] else ''
     allocation = '<small>待分配工作台</small>' if user['workspace'] not in pool else ''
     toggle = ('disable', '暂停会员') if user['active'] else ('enable', '恢复会员')
-    plan, term = membership(user, config)
-    gifts = ''.join(f'<option value="{code}">{escape(tier.name)}</option>'
-                    for code, tier in config.plans.items() if code != 'free')
-    key = f'<input type="hidden" name="member" value="{member}">'
-    return f'''<details class="member-row"><summary class="member-summary">
+    plan, term = membership(user, config, now)
+    fields = f'{submission}<input type="hidden" name="member" value="{member}">'
+    expanded = result.get('member') == user['slot']
+    submitted = result if expanded and result.get('error') else {}
+    grant = grant_form(user, config, pool, now, target, fields, submitted)
+    return f'''<details class="member-row"{" open" if expanded else ""}><summary class="member-summary">
       <span class="person"><i aria-hidden="true">{escape(user['label'][:1])}</i><span><b>{name}</b><small>{account}</small></span></span>
       <span class="member-plan"><b>{plan}</b><small>{term}</small></span>
       <span class="member-status"><span class="status {status_class}">{state}</span>{allocation}</span>
@@ -308,48 +362,80 @@ def member_row(user, config, pool):
       <dl class="member-facts"><div><dt>会员编号</dt><dd>{member}</dd></div>
       <div><dt>验证邮箱</dt><dd>{escape(user['email'] or '未绑定')}</dd></div>
       <div><dt>工作台</dt><dd>{escape(user['workspace'] or '待分配')}</dd></div></dl>
-      <form method="post" class="actions" action="/admin/members">{key}
+      {grant}
+      <form method="post" class="actions" data-member="{name}" action="{target}">{fields}
       <button class="subtle" name="action" value="reset">重置密码</button>
       <button class="subtle" name="action" value="{toggle[0]}">{toggle[1]}</button></form>
-      <form method="post" class="grant" action="/admin/members">{key}
-      <label>赠送权益<select name="plan">{gifts}<option value="free">取消赠送</option></select></label>
-      <label>赠送时长<select name="days"><option value="30">30 天</option><option value="90">90 天</option><option value="365">365 天</option></select></label>
-      <label>管理员密码<input type="password" name="current" autocomplete="current-password" required></label>
-      <button name="action" value="gift">更新赠送权益</button></form>
-      <small>从今天起算。已赠送的期限会被替换，收款和付费订阅按原订单计算。</small>
       </div></details>'''
 
 
-def console(pool, config, issued=None, query='', number=0):
-    summary, matches, label = accounts.member_index(pool, query, number, issued[0] if issued else None)
-    stats = billing.operations()
-    banner = ''
-    if issued:
-        _, password = issued
-        banner = f'''<aside role="status"><strong>{escape(label)} · 临时密码（仅显示一次）</strong>
-        <code>{escape(password)}</code>请通过安全渠道交付。会员首次登录后必须修改密码。 <a href="/admin">完成</a></aside>'''
+def directory_banner(result, label, url):
+    if not result:
+        return ''
+    if result.get('error'):
+        return f'<aside id="result" role="alert">{escape(result["error"])}</aside>'
+    if result.get('issued'):
+        _, password = result['issued']
+        return f'''<aside id="result" role="status"><strong>{escape(label)} · 临时密码（仅显示一次）</strong>
+        <code>{escape(password)}</code>请通过安全渠道交付。会员首次登录后必须修改密码。 <a href="{url}">完成</a></aside>'''
+    message = {'enable': '会员已恢复。', 'disable': '会员已暂停。', 'grant': '会员套餐已更新，额度按最新套餐生效。'}
+    return f'<aside id="result" role="status">{message[result["action"]]} <a href="{url}">完成</a></aside>'
+
+
+def directory_toolbar(filters, config, target, submission, result):
+    tiers = {code: tier.name for code, tier in config.plans.items()}
+    selects = ''.join(f'''<label><span>{title}</span><select name="{key}">
+        <option value="">全部{title}</option>{options(choices, filters.get(key))}</select></label>'''
+        for key, title, choices in [('status', '状态', MEMBER_STATES), ('tier', '套餐', tiers), ('expiry', '期限', EXPIRIES)])
+    clear = '<a class="clear-filter" href="/admin">清除筛选</a>' if filters else ''
+    retry = result.get('action') == 'create' and result.get('error')
+    return f'''<div class="toolbar">
+    <form method="get" action="/admin" class="search" role="search">
+    <label class="directory-query">{icon('magnify')}<input type="search" name="q" aria-label="搜索会员名称、账号、邮箱或编号"
+        placeholder="会员名称或账号" maxlength="80" value="{escape(filters.get('q', ''))}"></label>
+    {selects}<button class="subtle">搜索</button>{clear}</form>
+    <details class="add"{" open" if retry else ""}><summary class="primary">{icon('plus')}新增会员</summary>
+    <form method="post" class="create" action="{target}">{submission}
+    <label>会员名称<input name="label" maxlength="48" placeholder="例如：北岸工作室" value="{escape(result.get('label',''))}" required></label>
+    <label>登录账号<input name="username" placeholder="邮箱或英文账号" minlength="3" maxlength="80" autocomplete="off"
+        value="{escape(result.get('username',''))}" required></label>
+    <button name="action" value="create">创建并生成临时密码</button></form></details></div>'''
+
+
+def console(pool, config, filters, number, submission, result=None):
+    result = result or {}
+    issued = result.get('issued')
+    stats = billing.operations()  # Expire old transfer orders before deciding which rows can be granted.
+    summary, matches, label = accounts.member_index(pool, filters.get('q', ''), number, issued[0] if issued else None,
+        status=filters.get('status'), tier=filters.get('tier'), expiry=filters.get('expiry'))
+    target = escape(directory_url(filters, number, edit=True))
+    hidden = f'<input type="hidden" name="submission" value="{escape(submission)}">'
+    banner = directory_banner(result, label, escape(directory_url(filters, number)))
+    toolbar = directory_toolbar(filters, config, target, hidden, result)
     assigned = summary['assigned']
     figures = metrics([('user', '全部会员', summary['total']), ('card', '有效付费会员', summary['paid']),
                        ('order', '待付款订单', stats['pending']), ('coins', '累计实收（扣退款）', money(stats['net']))])
     mode = {'off': '收款未开启', 'transfer': '转账核销', 'stripe': 'Stripe 测试' if '_test_' in config.stripe_key else 'Stripe 正式'}[config.payment]
-    rows = ''.join(member_row(o, config, pool) for o in matches[:20])
+    now = int(time.time())
+    rows = ''.join(member_row(o, config, pool, now, target, hidden, result) for o in matches[:20])
     heading = '<div class="member-row table-head"><b>会员 / 账号</b><b>套餐权益</b><b>账号状态</b><b>操作</b></div>' if rows else ''
     if not rows:
         message = '本页没有会员。' if number else '还没有会员。可以新增账号，或生成邀请码交给会员注册。'
-        rows = f'<p class="empty">{"没有匹配的会员，请更换关键词。" if query else message}</p>'
-    clear = '<a class="clear-filter" href="/admin">清除筛选</a>' if query else ''
+        rows = f'<p class="empty">{"没有匹配的会员，请调整筛选条件。" if filters else message}</p>'
+    links = ''
+    if number or len(matches) > 20:
+        prev = f'<a href="{escape(directory_url(filters, number - 1))}">上一页</a>' if number else ''
+        more = f'<a href="{escape(directory_url(filters, number + 1))}">下一页</a>' if len(matches) > 20 else ''
+        links = f'<div class="actions pager" role="navigation" aria-label="分页">{prev}<small>第 {number + 1} 页</small>{more}</div>'
     return page('会员管理', f'''<h1>会员管理</h1>
     <p>{'开放注册' if config.signup else '邀请注册'} · {mode} · {'管理员动态口令已启用' if config.totp else '管理员动态口令未启用'}</p>
-    {figures}{banner}<section class="directory" aria-label="会员目录"><div class="toolbar"><form method="get" action="/admin" class="search" role="search">
-    {icon('magnify')}<input type="search" name="q" aria-label="按名称、账号、邮箱或会员编号搜索会员" placeholder="会员名称或账号" maxlength="80" value="{escape(query)}"><button class="subtle">搜索</button>{clear}</form>
-    <details class="add"><summary class="primary">{icon('plus')}新增会员</summary>
-    <form method="post" class="create" action="/admin/members">
-    <label>会员名称<input name="label" maxlength="48" placeholder="例如：北岸工作室" required></label>
-    <label>登录账号<input name="username" placeholder="邮箱或英文账号" minlength="3" maxlength="80" autocomplete="off" required></label>
-    <button name="action" value="create">创建并生成临时密码</button></form></details></div>
-    <article class="ledger members">{heading}{rows}</article></section>
-    {pager(number, len(matches) > 20, query)}
-    <p class="note">工作台已分配 {assigned} / {len(pool)}，未分配会员 {summary['total'] - assigned} 人。扩容后按注册顺序分配。暂停账号会保留工作台和在途任务。</p>''', wide=True, admin=True)
+    {figures}{banner}<section class="directory" aria-label="会员目录">{toolbar}
+    <article class="ledger members">{heading}{rows}</article></section>{links}
+    <p class="note">工作台已分配 {assigned} / {len(pool)}，未分配会员 {summary['total'] - assigned} 人。扩容后按注册顺序分配。暂停账号会保留工作台和在途任务。</p>
+    <dialog class="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
+    <h2 id="confirm-title"></h2><p id="confirm-copy"></p>
+    <form method="dialog" class="actions"><button class="subtle" value="cancel" autofocus>取消</button>
+    <button value="ok">确认</button></form></dialog>''', wide=True, admin=True)
 
 
 def plan_editor(code, plan, values, error):
@@ -400,8 +486,9 @@ def plan_settings(config, *, saved=False, error='', submitted=None, status=None)
                 wide=True, admin=True, status=status or (400 if error else 200))
 
 
-def plans(config, user, pending):
-    active = billing.current_plan(user)
+def plans(config, user, pending, now):
+    active = billing.current_plan(user, now)
+    version = billing.subscription_version(user, now)
     items = []
     for key, plan in config.plans.items():
         action = ''
@@ -409,6 +496,7 @@ def plans(config, user, pending):
             action = f'''<form method="post" action="/member/orders"><input type="hidden" name="nonce" value="{token_hex(16)}">
             <input type="hidden" name="expected_revision" value="{plan.revision}">
             <input type="hidden" name="expected_cents" value="{plan.cents}">
+            <input type="hidden" name="expected_subscription" value="{version}">
             <button name="plan" value="{key}">{'续费' if key == active else '订购'} 30 天</button></form>'''
         price = money(plan.cents).removesuffix('.00')
         selected = '<span class="current">当前套餐</span>' if key == active else ''
@@ -460,15 +548,20 @@ def payment_prompt(order):
     <small>已付款请等待支付确认，勿重复提交。<a href="/member">刷新状态</a></small></div>{action}</aside>'''
 
 
-def subscription(user, config, usage, assigned):
-    limits = billing.limits(config, user['slot'])
-    orders = billing.orders_for(user['slot'])
-    pending = orders[0] if orders and orders[0]['status'] == 'pending' else None
-    plan, term = membership(user, config)
+def subscription(snapshot, usage, assigned):
+    user, config, now = snapshot.user, snapshot.config, snapshot.now
+    pending, limits = snapshot.pending, snapshot.limits
+    plan, term = membership(user, config, now)
+    paid, granted = user['valid_until'] > now, user['gift_until'] > now
+    remaining = (user['valid_until'] if paid else user['gift_until']) - now
+    reminder = ''
+    if 0 < remaining <= 7 * 86400:
+        left = f'剩余 {(remaining + 86399) // 86400} 天' if remaining >= 86400 else '不足 24 小时'
+        reminder = f'<small class="quota-alert">即将到期 · {left}</small>'
     quotas = [('user', '平台账号', usage['accounts'] if usage else None, limits['accounts']),
               ('storage', '已用存储 · GiB', usage['bytes'] / 1024**3 if usage else None, limits['storage'] // 1024**3),
               ('spark', '本月 AI 调用', limits['used'], limits['ai'])]
-    figures = [f'<div><dt>{icon("card")}当前套餐</dt><dd>{plan}</dd><small>{term}</small></div>']
+    figures = [f'<div><dt>{icon("card")}当前套餐</dt><dd>{plan}</dd><small>{term}</small>{reminder}</div>']
     for symbol, label, used, limit in quotas:
         heading = f'<dt>{icon(symbol)}{label}</dt>'
         if used is None:
@@ -481,6 +574,8 @@ def subscription(user, config, usage, assigned):
         meter = (f'<meter min="0" max="{limit}" value="{min(used, limit)}" aria-hidden="true"></meter>'
                  if limit > 0 else '')
         state = '超过额度' if used > limit else '已达额度' if used == limit else ''
+        if not state and used >= limit * 0.8:
+            state = f'已用 {int(used * 100 / limit)}% · 接近上限'
         figures.append(f'<div>{heading}<dd>{count}<span> / {limit:,}</span></dd>{meter}'
                        + (f'<small class="quota-alert">{state}</small>' if state else '') + '</div>')
     payment = ''
@@ -492,19 +587,23 @@ def subscription(user, config, usage, assigned):
     explanation = f'按 30 天预付，手动续费后顺延。到期后回到{escape(config.plans["free"].name)}。'
     if not assigned:
         explanation = '工作台正在等待分配，开通前无需付款。你可以先查看套餐，或在「账号安全」管理登录信息。'
-    elif user['gift_until'] > time.time():
-        explanation = '你正在使用赠送权益。到期后可以自行订购。'
+    elif granted:
+        explanation = '当前套餐由管理员开通，续期请联系管理员。'
+        if config.payment != 'off':
+            explanation += '到期后也可自行订购。'
     elif config.payment == 'off':
         explanation = '自助购买尚未开放，请联系管理员。'
-    elif config.payment == 'stripe' and '_test_' in config.stripe_key:
-        explanation = 'Stripe 测试环境，不发生真实扣款。'
+    elif paid and not pending:
+        explanation = f'到期前续费同档套餐，期限顺延 30 天至 {stamp(user["valid_until"] + billing.TERM)}。不会自动扣款。'
+    if config.payment == 'stripe' and '_test_' in config.stripe_key:
+        explanation += ' Stripe 测试环境，不发生真实扣款。'
     action = f'<a class="primary" href="/workspace">进入工作台{icon("next")}</a>' if assigned else '<span class="status">等待分配工作台</span>'
     prompt = '<aside>工作台暂时不可用，使用量未能同步。请稍后重试或联系管理员。</aside>' if assigned and not usage else ''
-    blocked = pending or not assigned or user['gift_until'] > time.time()
+    blocked = pending or not assigned or granted
     return page('会员中心', f'''<div class="line greeting"><div><h1>你好，{escape(user['label'])}</h1>
     <p>{escape(user['login'])}</p></div>{action}</div>
     <dl class="metrics usage-strip" data-glasswork>{''.join(figures)}</dl>{prompt}{payment}
-    <h2>会员方案</h2><p>{explanation}</p>{plans(config, user, blocked)}
+    <h2>会员方案</h2><p>{explanation}</p>{plans(config, user, blocked, now)}
     <p class="note">AI 每月 1 日按北京时间重置，按发起调用计次，模型费用另由供应商收取。超额后限制新增账号、文件上传或 AI 调用，不删除旧数据。</p>''', wide=True)
 
 
@@ -515,6 +614,25 @@ def pager(number, more, query=''):
     previous = f'<a href="?page={number - 1}{extra}">上一页</a>' if number else ''
     following = f'<a href="?page={number + 1}{extra}">下一页</a>' if more else ''
     return f'<div class="actions pager" role="navigation" aria-label="分页">{previous}<small>第 {number + 1} 页</small>{following}</div>'
+
+
+def _transfer_form(order):
+    action, label = {'paid': ('refund', '登记全额退款'), 'pending': ('settle', '核实到账'),
+                     'expired': ('reconcile', '补录到账')}[order['status']]
+    notice = '仅登记已在银行完成的交易，请先核对金额和流水。'
+    extra = ''
+    if action == 'reconcile':
+        start = datetime.fromtimestamp(order['created'], billing.CST)
+        end = datetime.fromtimestamp(order['created'] + 86400, billing.CST)
+        notice = '仅补录付款期限内已到账的银行转账。请核对该会员的其他订单，确认后从开通日或当前到期日顺延 30 天。'
+        extra = f'''<label>到账时间（北京时间）<input name="received_at" type="datetime-local" step="1"
+            min="{start:%Y-%m-%dT%H:%M:%S}" max="{end:%Y-%m-%dT%H:%M:%S}" required></label>
+            <label>补录原因与核对备注<input name="note" maxlength="200" required></label>'''
+    return f'''<details><summary>{label}</summary><p>{notice}</p>
+        <form method="post" action="/admin/transfer"><input type="hidden" name="order" value="{escape(order['id'])}">
+        <label>{'退款' if action == 'refund' else '收款'}流水号<input name="reference" minlength="6" maxlength="80" required></label>
+        <label>核对金额（分）<input name="amount" inputmode="numeric" required></label>{extra}{CURRENT}
+        <button name="action" value="{action}">确认{label}</button></form></details>'''
 
 
 def order_list(user, config, number, query=''):
@@ -531,14 +649,15 @@ def order_list(user, config, number, query=''):
         action = ''
         if not admin and order['status'] == 'pending':
             action = '<a href="/member">继续付款 →</a>'
-        if admin and order['channel'] == 'transfer' and order['status'] in ('pending', 'paid') and config.payment == 'transfer':
-            paid = order['status'] == 'paid'
-            label = '登记全额退款' if paid else '核实到账'
-            action = f'''<details><summary>{label}</summary><p>此操作只登记已在银行完成的交易，不会发起转账。请核实金额和流水。</p>
-            <form method="post" action="/admin/transfer"><input type="hidden" name="order" value="{escape(order['id'])}">
-            <label>{'退款' if paid else '收款'}流水号<input name="reference" minlength="6" maxlength="80" required></label>
-            <label>核对金额（分）<input name="amount" inputmode="numeric" required></label>{CURRENT}
-            <button name="action" value="{'refund' if paid else 'settle'}">确认{label}</button></form></details>'''
+        if (admin and order['channel'] == config.payment == 'transfer'
+                and order['status'] in ('pending', 'paid', 'expired')):
+            action = _transfer_form(order)
+        if (admin and config.payment == 'stripe' and order['channel'] in ('stripe', 'stripe_test')
+                and order['status'] == 'pending' and order['checkout']):
+            action = f'''<details><summary>重查 Stripe</summary>
+            <p>向 Stripe 核对支付结果。已付订单将开通套餐，已过期订单将关闭，不会再次扣款。</p>
+            <form method="post" action="/admin/stripe"><input type="hidden" name="order" value="{escape(order['id'])}">
+            {CURRENT}<button type="submit">重查支付状态</button></form></details>'''
         ref = ''
         if admin and order['reference']:
             ref = '<small>流水 · ' + escape(order['reference']) + '</small>'

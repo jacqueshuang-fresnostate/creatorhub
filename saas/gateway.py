@@ -10,7 +10,7 @@ import re
 from base64 import b64encode
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import anyio
 import httpx
@@ -27,7 +27,16 @@ from starlette.responses import (
 )
 from starlette.routing import Route
 
-from . import accounts, billing, database, mail, pages, plan_catalog, stripe
+from . import (
+    accounts,
+    admin_forms,
+    billing,
+    database,
+    mail,
+    pages,
+    plan_catalog,
+    stripe,
+)
 from .settings import EMAIL, Settings
 
 ROOT = Path(__file__).resolve().parent
@@ -66,7 +75,13 @@ async def lifespan(application):
     # Raw transport, not a shared cookie jar. No redirects or environment proxy.
     async with httpx.AsyncHTTPTransport(trust_env=False) as transport:
         application.state.transport = transport
-        yield
+        async with anyio.create_task_group() as tasks:
+            if state.config.payment == 'stripe':
+                tasks.start_soon(stripe.reconcile_loop, state.config)
+            try:
+                yield
+            finally:
+                tasks.cancel_scope.cancel()
 
 
 def session_response(token: str, cookie: str, secure: bool, path='/'):
@@ -87,7 +102,7 @@ async def read_form(request):
             raise accounts.Denied('表单超出长度限制。')
         body.extend(chunk)
     try:
-        values = parse_qs(body.decode('ascii'), max_num_fields=8, errors='strict')
+        values = parse_qs(body.decode('ascii'), max_num_fields=12, errors='strict')
     except ValueError:
         raise accounts.Denied('表单格式不正确。') from None
     return {key: vals[0] for key, vals in values.items()}
@@ -204,29 +219,55 @@ def redirect(path):
     return RedirectResponse(path, status_code=303, headers={'Cache-Control': 'no-store'})
 
 
+async def member_directory(request, token, number):
+    state = request.app.state
+    filters = pages.member_filters(request.query_params)
+    if request.method == 'POST':
+        form = await read_form(request)
+        admin_forms.claim(token, '/admin', form)
+        try:
+            issued = await run_in_threadpool(accounts.manage, token, state.pool, form)
+            result = {'issued': issued, 'member': issued[0] if issued else form.get('member'),
+                      'action': form.get('action')}
+        except accounts.Denied as exc:
+            # Carry harmless form fields across the redirect, never the admin password.
+            result = {key: form[key] for key in ('action', 'member', 'plan', 'days', 'username', 'label') if key in form}
+            result['error'] = str(exc)
+        receipt = admin_forms.receipts.put(token, '/admin', result)
+        return redirect(pages.directory_url(filters, number, receipt=receipt) + '#result')
+    result = None
+    if request.method == 'GET':
+        result = admin_forms.receipts.take(token, '/admin', request.query_params.get('receipt'))
+    config = await run_in_threadpool(state.config.with_current_plans)
+    return await run_in_threadpool(pages.console, state.pool, config, filters, number,
+                                   admin_forms.forms.put(token, '/admin'), result)
+
+
 async def admin_portal(request, user, token):
     state = request.app.state
     path = request.scope['path']
     if request.method in SAFE:
         number = page_number(request)
         if path == '/admin':
-            config = await run_in_threadpool(state.config.with_current_plans)
-            return await run_in_threadpool(pages.console, state.pool, config, None,
-                                           request.query_params.get('q', '')[:80], number)
+            return await member_directory(request, token, number)
         if path == '/admin/plans':
             config = await run_in_threadpool(state.config.with_current_plans)
             return pages.plan_settings(config, saved=request.query_params.get('saved') == '1')
         if path == '/admin/invites':
-            return await run_in_threadpool(pages.invitations, number)
+            code = admin_forms.receipts.take(token, path, request.query_params.get('receipt')) if request.method == 'GET' else None
+            submission = admin_forms.forms.put(token, path)
+            return await run_in_threadpool(pages.invitations, number, code, submission)
         if path == '/admin/audit':
             return await run_in_threadpool(pages.audit_log, number)
         if path == '/admin/orders':
             return await run_in_threadpool(pages.order_list, user, state.config, number, request.query_params.get('q', '')[:80])
     if request.method == 'POST' and path == '/admin/invites':
-        code = await run_in_threadpool(accounts.invite, token, await read_form(request))
+        form = await read_form(request)
+        admin_forms.claim(token, path, form)
+        code = await run_in_threadpool(accounts.invite, token, form)
         if not code:
             return redirect('/admin/invites')
-        return await run_in_threadpool(pages.invitations, 0, code)
+        return redirect('/admin/invites?receipt=' + admin_forms.receipts.put(token, path, code))
     if request.method == 'POST' and path == '/admin/plans':
         form = {}
         try:
@@ -239,14 +280,13 @@ async def admin_portal(request, user, token):
             return pages.plan_settings(config, error=str(exc), submitted=form, status=status)
         return redirect('/admin/plans?saved=1')
     if request.method == 'POST' and path == '/admin/members':
-        issued = await run_in_threadpool(accounts.manage, token, state.pool, await read_form(request))
-        if not issued:
-            return redirect('/admin')
-        config = await run_in_threadpool(state.config.with_current_plans)
-        return await run_in_threadpool(pages.console, state.pool, config, issued)
+        return await member_directory(request, token, page_number(request))
     if request.method == 'POST' and path == '/admin/transfer':
         await run_in_threadpool(billing.transfer_action, state.config, accounts.ADMIN, token, await read_form(request))
         return redirect('/admin/orders')
+    if request.method == 'POST' and path == '/admin/stripe':
+        order_id, _ = await run_in_threadpool(stripe.recheck, state.config, token, await read_form(request))
+        return redirect('/admin/orders?q=' + quote(order_id, safe=''))
     return pages.notice('管理员不能进入会员的工作台。', 403)
 
 
@@ -257,8 +297,8 @@ async def member_portal(request, user, token):
     assigned = workspace in state.pool
     if method in SAFE and path == '/member':
         usage = await workspace_usage(user) if assigned else None
-        config = await run_in_threadpool(state.config.with_current_plans)
-        return await run_in_threadpool(pages.subscription, user, config, usage, assigned)
+        snapshot = await run_in_threadpool(billing.subscription_snapshot, state.config, member, token)
+        return pages.subscription(snapshot, usage, snapshot.user['workspace'] in state.pool)
     if method in SAFE and path == '/member/orders':
         return await run_in_threadpool(pages.order_list, user, state.config, page_number(request))
     if method == 'POST' and path == '/member/transfer':
@@ -269,6 +309,7 @@ async def member_portal(request, user, token):
         order = await run_in_threadpool(
             billing.new_order, state.config, member, token, form.get('plan'), form.get('nonce', ''),
             expected_revision=form.get('expected_revision', ''), expected_cents=form.get('expected_cents', ''),
+            expected_subscription=form.get('expected_subscription', ''),
             retry_order=form.get('retry_order'))
         if state.config.payment == 'stripe':
             await run_in_threadpool(stripe.checkout, state.config, order, state.origin)

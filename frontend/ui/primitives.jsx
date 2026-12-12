@@ -108,7 +108,7 @@ export function SelectBox({
         id={id}
         type="button"
         disabled={disabled}
-        aria-label={ariaLabel}
+        aria-label={ariaLabel && displayLabel && ariaLabel !== displayLabel ? `${ariaLabel}，${displayLabel}` : ariaLabel}
         aria-describedby={ariaDescribedBy}
         className={`mx-select-trg ${full ? "full" : ""} ${!selected ? "is-ph" : ""} ${className}`.trim()}
       >
@@ -132,13 +132,13 @@ export function SelectBox({
           onPointerDown={e => e.stopPropagation()}
           onClick={e => e.stopPropagation()}
         >
-          {options.map((opt, idx) => {
-            const isSel = String(opt.value) === strVal;
-            return (
-              <Menu.Item
+          <Menu.RadioGroup value={strVal} aria-label={ariaLabel}>
+            {options.map((opt, idx) => (
+              <Menu.RadioItem
                 key={`${opt.value}-${idx}`}
+                value={String(opt.value)}
                 className="wb-menu-item mx-select-opt"
-                data-selected={isSel || undefined}
+                data-selected={String(opt.value) === strVal || undefined}
                 disabled={opt.disabled}
                 onSelect={() => {
                   if (!opt.disabled && String(opt.value) !== strVal) {
@@ -153,9 +153,9 @@ export function SelectBox({
                   <span className="mx-sel-cnt">{opt.count}</span>
                 )}
                 <Icon name="check" className="mx-sel-check" />
-              </Menu.Item>
-            );
-          })}
+              </Menu.RadioItem>
+            ))}
+          </Menu.RadioGroup>
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

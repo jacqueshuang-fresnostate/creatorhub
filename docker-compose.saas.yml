@@ -15,13 +15,16 @@ x-service: &service
 
 x-workspace: &workspace
   <<: *service
+  # 工作台启动时会恢复定时任务并投递 Webhook，迁移失败时必须保持停止。
+  depends_on:
+    flyway: { condition: service_completed_successfully }
   shm_size: 1gb
   mem_limit: 3g
   cpus: 2.0
   pids_limit: 512
 
 services:
-  # 只在首启创建随机凭据。每次部署都由独立 Flyway 进程校验、迁移后再启动网关。
+  # 只在首启创建随机凭据。每次部署由独立 Flyway 进程校验、迁移后再启动工作台和网关。
   db-init:
     <<: *service
     entrypoint: ["python", "-m", "saas.db_init"]
