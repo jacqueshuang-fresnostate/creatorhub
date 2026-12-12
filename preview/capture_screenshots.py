@@ -35,6 +35,7 @@ class Scene:
 
 
 SCENES = (
+    Scene("j-hub.png", "overview", ".jh-plot", platform="all"),
     Scene("overview-douyin.png", "overview", ".mx-overview", theme="dark"),
     Scene("overview-xiaohongshu.png", "overview", ".mx-overview", platform="xhs"),
     Scene("accounts-list.png", "accounts", ".mx-acc-wrap"),
@@ -129,8 +130,8 @@ def capture() -> None:
 
                             context.route("**/*", route_request)
                             context.add_init_script(
-                                "localStorage.setItem('dym-global', '0');"
-                                "localStorage.setItem('dym-pf', " + json.dumps(scene.platform) + ");"
+                                f"localStorage.setItem('dym-global', '{int(scene.platform == 'all')}');"
+                                "localStorage.setItem('dym-pf', " + json.dumps("douyin" if scene.platform == "all" else scene.platform) + ");"
                                 "localStorage.setItem('creatorhub-appearance', " + json.dumps(json.dumps({
                                     "theme": scene.theme, "density": "comfortable", "motion": "reduced",
                                 })) + ");"
@@ -149,7 +150,7 @@ def capture() -> None:
                             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), scene.filename
                             assert not page.locator(".wb-connection").is_visible(), scene.filename
                             assert not errors and not blocked, (scene.filename, errors, blocked)
-                            page.screenshot(path=str(staging / scene.filename), full_page=scene.action != "monitor", animations="disabled")
+                            page.screenshot(path=str(staging / scene.filename), full_page=scene.action != "monitor" and scene.platform != "all", animations="disabled")
                             print(f"Captured {scene.filename}")
                         finally:
                             context.close()

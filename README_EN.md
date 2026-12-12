@@ -1,42 +1,31 @@
-<h1 align="center">CreatorHub</h1>
+<h1 align="center">J-hub</h1>
 
 <p align="center">
   <a href="README.md">简体中文</a> · <strong>English</strong>
 </p>
 
-<p align="center">
-  <a href="https://github.com/3441293738/creatorhub/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/3441293738/creatorhub?style=flat-square&color=fe2c55"></a>
-  <a href="https://github.com/3441293738/creatorhub/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/3441293738/creatorhub?style=flat-square&color=f59e0b"></a>
-  <a href="#platform-capabilities"><img alt="11 Platforms" src="https://img.shields.io/badge/Platforms-11%20Global%20%26%20CN-06b6d4?style=flat-square"></a>
-  <a href="https://github.com/3441293738/creatorhub/releases/latest"><img alt="Desktop Support" src="https://img.shields.io/badge/Desktop-Windows%20x64%20%7C%20macOS%20%7C%20Linux-10b981?style=flat-square"></a>
-  <a href="https://3441293738.github.io/creatorhub/guide/#ai-agent"><img alt="MCP Server" src="https://img.shields.io/badge/AI%20%26%20MCP-Ready-7c3aed?style=flat-square"></a>
-</p>
+> Personal customization based on [CreatorHub](https://github.com/3441293738/creatorhub), not an official upstream release. The [original license](LICENSE), attribution and existing data paths are preserved. Commercial use requires written confirmation. Commercial SaaS, hosted services and rebranded distribution require separate explicit written permission.
+
+**[Deployment guide (ZH)](docker/README.md)** · [Membership SaaS Compose](docker-compose.saas.yml) · [Single-user Compose](docker-compose.yml) · [Docker workflow](.github/workflows/docker-images.yml)
 
 <p align="center">
   A <strong>local-first AI creator studio &amp; multi-platform social media matrix workbench</strong> supporting <strong>11 platforms</strong>: <strong>Douyin, Xiaohongshu, RedNote, Kuaishou, WeChat Channels, Bilibili, TikTok, Instagram, X (Twitter), Facebook, and YouTube</strong>.
 </p>
 
 <p align="center">
-  <a href="https://3441293738.github.io/creatorhub/">Live Preview</a> ·
+  <a href="https://3441293738.github.io/creatorhub/">Upstream preview</a> ·
   <a href="#core-capabilities">Core Capabilities</a> ·
   <a href="#platform-capabilities">Platform Capabilities</a> ·
   <a href="https://3441293738.github.io/creatorhub/guide/">User Guide (ZH)</a> ·
   <a href="https://creatorhub-help.chatgpt666.com/">AI Diagnostics</a> ·
-  <a href="https://github.com/3441293738/creatorhub/releases/latest">Download</a> ·
+  <a href="https://github.com/3441293738/creatorhub/releases/latest">Upstream installers</a> ·
   <a href="#sponsors">Sponsors</a> ·
   <a href="#license">License</a>
 </p>
 
-<p align="center">
-  <a href="https://3441293738.github.io/creatorhub/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/hero-banner-dark.svg">
-      <img alt="CreatorHub Local-First 11-Platform AI Creator Studio and Matrix Workbench Preview" src="assets/hero-banner.svg" width="100%">
-    </picture>
-  </a>
-</p>
+![J-hub dashboard (sample data)](assets/screenshots/j-hub.png)
 
-CreatorHub unifies **multi-platform account matrix & AdsPower antidetect browser hosting**, **keyword & personalized home-feed discovery**, **creator profile / comment / danmaku monitoring with viral growth alerts**, **3-tier video/image transcript extraction & AI viral script breakdown**, **node-based AI image/video infinite canvas & video remix studio**, **staggered cross-platform matrix publishing & unified DM inbox**, and a **built-in streaming AI assistant + local read-only MCP Server**. All login sessions, SQLite databases, and media files stay 100% on your machine.
+J-hub unifies **multi-platform account matrix & AdsPower antidetect browser hosting**, **keyword & personalized home-feed discovery**, **creator profile / comment / danmaku monitoring with viral growth alerts**, **3-tier video/image transcript extraction & AI viral script breakdown**, **node-based AI image/video infinite canvas & video remix studio**, **staggered cross-platform matrix publishing & unified DM inbox**, and a **built-in streaming AI assistant + local read-only MCP Server**. Each workbench stores its platform login sessions, SQLite content database and media files on the host or in its assigned Docker volume.
 
 > The online preview uses sanitized sample data to showcase the UI and workflows. Real login, scraping, downloading, remixing, and publishing run strictly locally on your computer.
 
@@ -71,7 +60,13 @@ CreatorHub unifies **multi-platform account matrix & AdsPower antidetect browser
 
 ## Quick Start
 
-### Windows Installer (Recommended)
+### J-hub on Docker / 1Panel
+
+Run **Actions → Docker images** on `main` in your private repository. After it succeeds, sign 1Panel into GHCR and paste one of the Compose files above. SaaS uses matching `j-hub` and `j-hub-flyway` packages. Change both GHCR paths if you use a different package owner. Both listen only on host loopback port `18080`; use an SSH tunnel. For SaaS, read `/var/lib/jhub/initial-admin-password` in `gateway` and sign in as `admin` at `http://localhost:18080/admin`. For single-user mode, use `/var/lib/jhub/access-password` in `j-hub`.
+
+Members sign in at `/` on the same site and open `/member` for plans, usage, purchases and access to `/workspace`. Administrators manage membership, one-time invitations, grants, orders and audit history at `/admin`. Under Membership plans (`/admin/plans`), administrators can edit the name, price and quotas of each of the three tiers. New orders use the updated price, and the next quota check uses the updated limits for current members. Routing is determined by the authenticated session, not subdomains. The Compose stack includes MySQL 8.4 for persistent membership, billing, usage and audit records. [Flyway](saas/migrations) migrates the schema and seeds the plans and administrator before the gateway starts. For existing setups, stop and back up the whole stack first. Keep the same project name and volumes for the one-time import of legacy accounts. Existing passwords still work; members must sign in again. Two isolated workbenches are pre-provisioned by default. New members can sign in while waiting for capacity, but cannot purchase before allocation. See the [deployment guide](docker/README.md) for SMTP registration, admin TOTP, 30-day prepaid terms (bank reconciliation or Stripe Checkout), scaling and offline backups. Public signup and charging are off by default. Authorization and an independent security review are required before public use.
+
+### Upstream Windows installer (does not include J-hub changes)
 
 1. Download `CreatorHub-Setup-<version>-windows-x64.exe` from the latest [GitHub Release](https://github.com/3441293738/creatorhub/releases/latest).
 2. Run the setup wizard (supports custom installation paths such as `D:\CreatorHub`) and launch from the shortcut.
@@ -84,8 +79,8 @@ Supports Windows 10/11 x64 with no manual Python setup required. Keep an interne
 Requires Python 3.10+ and a desktop environment (see [Installation Guide](https://3441293738.github.io/creatorhub/guide/#install)).
 
 ```bash
-git clone https://github.com/3441293738/creatorhub.git
-cd creatorhub
+git clone https://github.com/jacqueshuang-fresnostate/creatorhub.git J-hub
+cd J-hub
 ```
 
 Windows:

@@ -1,4 +1,4 @@
-// Shared helpers, platform metadata, and API client for CreatorHub Matrix React Islands.
+// Shared helpers, platform metadata, and API client for J-hub Matrix React Islands.
 export const PLATFORMS = [
   { id: "douyin", name: "抖音", short: "抖音", color: "#fe2c55", hasCreatorLogin: true, hasCookie: true, titleCap: 30 },
   { id: "xhs", name: "小红书", short: "小红书", color: "#ff2442", hasCreatorLogin: true, hasCookie: true, titleCap: 20 },

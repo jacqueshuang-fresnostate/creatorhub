@@ -857,7 +857,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `creatorhub-engine-settings-${stamp}.json`;
+    a.download = `j-hub-engine-settings-${stamp}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();

@@ -27,13 +27,15 @@ from app.submissions import submit_once
 router = APIRouter()
 
 
-@router.api_route("/api/thumb", methods=["GET", "HEAD"])
+@router.get("/api/thumb")
+@router.head("/api/thumb")
 async def universal_media_thumb(url: str, pf: str = ""):
     """全平台通用封面与头像本地磁盘持久化缓存接口（首次拉取落盘，后续 <1ms 本地直返）。"""
     return await thumb_cache.serve_cached_thumb(url, platform=pf)
 
 
-@router.api_route("/api/ig-media-thumb", methods=["GET", "HEAD"])
+@router.get("/api/ig-media-thumb")
+@router.head("/api/ig-media-thumb")
 async def instagram_media_thumb_proxy(url: str):
     """本地持久化缓存代理 Instagram CDN 头像与封面，规避 CORP 拦截并复用海外代理。"""
     raw = str(url or "").strip()
@@ -52,7 +54,8 @@ async def instagram_media_thumb_proxy(url: str):
     return await thumb_cache.serve_cached_thumb(raw, platform="instagram")
 
 
-@router.api_route("/api/tw-media-thumb", methods=["GET", "HEAD"])
+@router.get("/api/tw-media-thumb")
+@router.head("/api/tw-media-thumb")
 async def twitter_media_thumb_proxy(url: str):
     """本地持久化缓存代理 X (Twitter) 官方图片 CDN (`pbs.twimg.com` / `abs.twimg.com`)。"""
     raw = str(url or "").strip()
@@ -71,7 +74,8 @@ async def twitter_media_thumb_proxy(url: str):
     return await thumb_cache.serve_cached_thumb(raw, platform="twitter")
 
 
-@router.api_route("/api/fb-media-thumb", methods=["GET", "HEAD"])
+@router.get("/api/fb-media-thumb")
+@router.head("/api/fb-media-thumb")
 async def facebook_media_thumb_proxy(url: str):
     """本地持久化缓存代理 Facebook 官方图片 CDN (`*.fbcdn.net` / `*.fbsbx.com`)。"""
     raw = str(url or "").strip()
@@ -97,7 +101,8 @@ async def facebook_media_thumb_proxy(url: str):
     return await thumb_cache.serve_cached_thumb(raw, platform="facebook")
 
 
-@router.api_route("/api/yt-media-thumb", methods=["GET", "HEAD"])
+@router.get("/api/yt-media-thumb")
+@router.head("/api/yt-media-thumb")
 async def youtube_media_thumb_proxy(url: str):
     """本地持久化缓存代理 YouTube 官方图片 CDN (`*.ytimg.com` / `*.ggpht.com` / `*.googleusercontent.com`)。"""
     raw = str(url or "").strip()
@@ -221,7 +226,8 @@ def _content_local_media_path(rec: ContentRecord) -> Path | None:
         return None
 
 
-@router.api_route("/api/contents/{cid}/cover", methods=["GET", "HEAD"])
+@router.get("/api/contents/{cid}/cover")
+@router.head("/api/contents/{cid}/cover")
 async def content_cover(cid: int):
     """优先直接返回监控作品已下载的本地封面或图集首图；未下载则持久化缓存到本地磁盘后返回。"""
     with get_session() as s:
@@ -283,7 +289,8 @@ async def content_media(cid: int):
         }
 
 
-@router.api_route("/api/contents/{cid}/local-media", methods=["GET", "HEAD"])
+@router.get("/api/contents/{cid}/local-media")
+@router.head("/api/contents/{cid}/local-media")
 async def content_local_media(cid: int):
     """Stream downloaded media from the recorded path, including HTTP Range support."""
     with get_session() as s:
@@ -302,7 +309,8 @@ async def content_local_media(cid: int):
     )
 
 
-@router.api_route("/api/contents/{cid}/local-media/{media_index}", methods=["GET", "HEAD"])
+@router.get("/api/contents/{cid}/local-media/{media_index}")
+@router.head("/api/contents/{cid}/local-media/{media_index}")
 async def content_local_media_indexed(cid: int, media_index: int):
     """按序号返回监控作品已下载的本地图集或视频文件。"""
     with get_session() as s:

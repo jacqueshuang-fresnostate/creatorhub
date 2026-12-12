@@ -913,9 +913,9 @@ function _pvRender(d) {
       PV_N = list.length; PV_I = 0;
       const slides = list.map(m => `<div class="pv-slide"><img src="${esc(safeMediaUrl(m.url))}" referrerpolicy="no-referrer" alt=""></div>`).join("");
       const nav = PV_N > 1 ? `
-        <button class="pv-arrow left" id="pv-prev" onclick="pvNav(-1)" aria-label="上一张">${ic("i-prev")}</button>
-        <button class="pv-arrow right" id="pv-next" onclick="pvNav(1)" aria-label="下一张">${ic("i-next")}</button>
-        <div class="pv-counter" id="pv-counter"></div>` : "";
+        <button class="pv-arrow left" id="pv-prev" data-glasswork onclick="pvNav(-1)" aria-label="上一张">${ic("i-prev")}</button>
+        <button class="pv-arrow right" id="pv-next" data-glasswork onclick="pvNav(1)" aria-label="下一张">${ic("i-next")}</button>
+        <div class="pv-counter" id="pv-counter" data-glasswork></div>` : "";
       box.innerHTML = `<div class="pv-carousel"><div class="pv-track" id="pv-track">${slides}</div>${nav}</div>`;
       _pvBindSwipe();
       pvUpdate();

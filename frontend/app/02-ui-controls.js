@@ -78,15 +78,20 @@ function enhanceSelect(sel) {
     if (!panel) return;
     const r = trg.getBoundingClientRect(); anchor = r;
     if (r.bottom < 0 || r.top > window.innerHeight) { close(); return; }
-    const viewportWidth = document.documentElement.clientWidth;
-    panel.style.left = Math.max(6, Math.min(r.left, viewportWidth - r.width - 6)) + "px";
-    panel.style.width = Math.min(r.width, viewportWidth - 12) + "px";
-    const below = window.innerHeight - r.bottom - 6, above = r.top - 6;
+    const viewportWidth = Math.min(document.documentElement.clientWidth, document.body.clientWidth);
+    const width = Math.min(Math.max(160, r.width), viewportWidth - 12);
+    panel.style.left = Math.max(6, Math.min(r.left, viewportWidth - width - 6)) + "px";
+    panel.style.width = width + "px";
+    const below = window.innerHeight - r.bottom - 11, above = r.top - 11;
     const placeAbove = below < 280 && above > below;
     panel.style.top = placeAbove ? "auto" : (r.bottom + 5) + "px";
     panel.style.bottom = placeAbove ? (window.innerHeight - r.top + 5) + "px" : "auto";
-    panel.style.maxHeight = Math.max(80, Math.min(280, placeAbove ? above : below)) + "px";
-    panel.style.maxWidth = Math.max(180, viewportWidth - 12) + "px";
+    const row = panel.firstElementChild?.getBoundingClientRect().height;
+    const available = Math.max(80, Math.min(280, placeAbove ? above : below));
+    // Avoid splitting the top and bottom options on touch displays.
+    const inset = panel.firstElementChild?.offsetTop + panel.clientTop;
+    const rows = row ? Math.floor((available - 2 * inset) / row) : 0;
+    panel.style.maxHeight = (rows > 0 ? Math.ceil(rows * row) + 2 * inset : available) + "px";
   }
   function choose(i) {
     if (sel.selectedIndex !== i) {
@@ -112,9 +117,11 @@ function enhanceSelect(sel) {
   }
   function open(focusSelected = false) {
     if (sel.disabled) return;
+    if (_openDateClose) _openDateClose();
     if (_openSelectClose && _openSelectClose !== close) _openSelectClose();
     panel = document.createElement("div");
     panel.className = "cs-panel";
+    panel.dataset.glasswork = "";
     panel.id = `cs-panel-${sel.id || Math.random().toString(36).slice(2)}`;
     panel.setAttribute("role", "listbox");
     panel.setAttribute("aria-label", selectLabel.trim());
@@ -127,6 +134,7 @@ function enhanceSelect(sel) {
       optionLabel.textContent = o.textContent;
       it.appendChild(optionLabel);
       it.setAttribute("role", "option");
+      if (o.disabled) it.setAttribute("aria-disabled", "true");
       it.setAttribute("aria-selected", i === sel.selectedIndex ? "true" : "false");
       it.id = `${panel.id}-option-${i}`;
       it.tabIndex = o.disabled ? -1 : 0;
@@ -160,17 +168,26 @@ function enhanceSelect(sel) {
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", close);
     setTimeout(() => document.addEventListener("mousedown", onDoc, true), 0);
-    if (focusSelected) setTimeout(() => {
+    setTimeout(() => {
       const target = panel && (panel.querySelector(".cs-opt.sel:not(.dis)") || panel.querySelector(".cs-opt:not(.dis)"));
-      if (target) focusPopupItem(target, panel);
+      if (!target) return;
+      if (focusSelected) focusPopupItem(target, panel);
+      else if (target.offsetHeight) {
+        const rowsAbove = Math.floor((panel.clientHeight / target.offsetHeight - 1) / 2);
+        panel.scrollTop = Math.max(0, target.offsetTop - rowsAbove * target.offsetHeight - panel.firstElementChild.offsetTop);
+      }
     }, 0);
   }
   trg.addEventListener("click", e => { e.preventDefault(); panel ? close() : open(false); });
   trg.addEventListener("keydown", e => {
     if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
-      e.preventDefault(); if (!panel) open(true);
+      e.preventDefault();
+      if (!panel) open(true);
+      else focusPopupItem(panel.querySelector(".cs-opt.sel:not(.dis)") || panel.querySelector(".cs-opt:not(.dis)"), panel);
     } else if (e.key === "Escape" && panel) {
-      e.preventDefault(); close();
+      e.preventDefault(); e.stopPropagation(); close();
+    } else if (e.key === "Tab" && panel) {
+      close();
     } else if (e.key.length === 1 && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault(); focusTyped(e.key);
     }
@@ -188,7 +205,10 @@ function enhanceAllSelects(root) {
 function csSyncAll() { document.querySelectorAll("select[data-cs]").forEach(s => s._csSync && s._csSync()); }
 
 // ─── 自定义 tooltip:接管原生 title(首次 hover 时把 title 转 data-tip,避免系统提示)───
-const _tip = document.createElement("div"); _tip.className = "tip"; document.body.appendChild(_tip);
+const _tip = document.createElement("div");
+_tip.className = "tip";
+_tip.dataset.glasswork = "";
+document.body.appendChild(_tip);
 let _tipTarget = null, _tipTimer = null;
 function _tipShow(el) {
   const text = el.getAttribute("data-tip");
@@ -281,12 +301,20 @@ function enhanceDateTime(inp) {
     const r = trg.getBoundingClientRect(); anchor = r;
     if (r.bottom < 0 || r.top > window.innerHeight) { close(); return; }
     panel.style.maxHeight = "";
-    const viewportWidth = document.documentElement.clientWidth;
+    const viewportWidth = Math.min(document.documentElement.clientWidth, document.body.clientWidth);
     panel.style.maxWidth = (viewportWidth - 12) + "px";
-    const popupWidth = Math.min(panel.getBoundingClientRect().width || 280, viewportWidth - 12);
+    const bounds = panel.getBoundingClientRect();
+    const popupWidth = Math.min(bounds.width || 280, viewportWidth - 12);
     panel.style.left = Math.max(6, Math.min(r.left, viewportWidth - popupWidth - 6)) + "px";
-    const below = window.innerHeight - r.bottom - 6, above = r.top - 6;
-    const placeAbove = panel.getBoundingClientRect().height > below && above > below;
+    const below = window.innerHeight - r.bottom - 11, above = r.top - 11;
+    // When neither side has room, keep both the calendar and time controls in view.
+    if (bounds.height > Math.max(above, below)) {
+      panel.style.maxHeight = (window.innerHeight - 12) + "px";
+      panel.style.top = Math.max(6, (window.innerHeight - bounds.height) / 2) + "px";
+      panel.style.bottom = "auto";
+      return;
+    }
+    const placeAbove = bounds.height > below;
     panel.style.top = placeAbove ? "auto" : (r.bottom + 5) + "px";
     panel.style.bottom = placeAbove ? (window.innerHeight - r.top + 5) + "px" : "auto";
     panel.style.maxHeight = Math.max(120, placeAbove ? above : below) + "px";
@@ -300,6 +328,7 @@ function enhanceDateTime(inp) {
     let chosen = _dtParse(inp.value);
     let h = init.getHours(), mi = init.getMinutes();
     panel = document.createElement("div"); panel.className = "dt-panel";
+    panel.dataset.glasswork = "";
     panel.id = `dt-panel-${inp.id || Math.random().toString(36).slice(2)}`;
     panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", ph.trim());
     const getH = () => { const v = parseInt(panel.querySelector(".dt-h").value, 10); return isNaN(v) ? 0 : Math.max(0, Math.min(23, v)); };
@@ -328,6 +357,7 @@ function enhanceDateTime(inp) {
       panel.querySelectorAll(".dt-nav").forEach(b => b.onclick = () => { h = getH(); mi = getM(); view.setMonth(view.getMonth() + (+b.dataset.nav)); render(); });
       panel.querySelectorAll(".dt-day[data-d]").forEach(c => c.onclick = () => { h = getH(); mi = getM(); chosen = new Date(view.getFullYear(), view.getMonth(), +c.dataset.d, h, mi); render(); });
       if (panel.isConnected) requestAnimationFrame(() => {
+        if (panel) position();
         const day = panel && (panel.querySelector(".dt-day.sel") || panel.querySelector(".dt-day[data-d]"));
         if (day) focusPopupItem(day, panel);
       });

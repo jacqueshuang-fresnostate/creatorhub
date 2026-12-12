@@ -753,7 +753,8 @@ async def set_rednote_work_visibility(work_id: int, body: RednoteVisibilityIn):
     return {"ok": True, "work_id": work_id, "item_id": item_id, "visibility": body.visibility}
 
 
-@router.api_route("/api/account-works/{work_id}/rednote-delete", methods=["POST", "DELETE"])
+@router.post("/api/account-works/{work_id}/rednote-delete")
+@router.delete("/api/account-works/{work_id}/rednote-delete")
 async def remove_rednote_work(work_id: int):
     """删除海外小红书已发布作品（调用 webapi.rednote.com/web_api/sns/capa/postgw/note/delete）。"""
     with get_session() as s:

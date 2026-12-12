@@ -16,6 +16,7 @@ from app.agent.config import inference_url
 from app.agent.privacy import redact
 from app.agent.streaming import NativeStream, SSEDecoder, StreamError
 from app.ai_copywriting import PLATFORM_LABELS
+from app.saas_policy import debit_ai
 
 from .config import (
     AnalysisPreset,
@@ -427,6 +428,7 @@ async def analyze_transcript(
         **resolve_httpx_proxy_kwargs(proxy_mode=proxy_mode, proxy_url=proxy_url, target_url=url),
     }
 
+    await debit_ai()
     t0 = time.monotonic()
     try:
         async with httpx.AsyncClient(**client_kwargs) as client:

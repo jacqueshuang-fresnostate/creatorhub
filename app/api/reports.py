@@ -1,7 +1,7 @@
 """监控趋势统计序列与各业务模块 Excel 报表导出接口。"""
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -10,11 +10,21 @@ from sqlalchemy import or_
 from sqlmodel import select
 
 from app.db import get_session
-from app.models import CommentRecord, CommentWatch, ContentRecord, DanmakuRecord, DanmakuWatch, MonitorTarget, ShareDownloadRecord
+from app.models import (
+    CommentRecord,
+    CommentWatch,
+    ContentRecord,
+    DanmakuRecord,
+    DanmakuWatch,
+    KeywordCollectionContent,
+    MonitorTarget,
+    ShareDownloadRecord,
+)
 from app.services import contents as contents_service
 from app.services import metadata as metadata_service
 from app.services import share_downloads as share_downloads_service
 from app.services import watch_records as watch_records_service
+from app.services.activity import activity_days, daily_counts, local_midnight_utc
 
 router = APIRouter()
 
@@ -22,29 +32,12 @@ router = APIRouter()
 @router.get("/api/stats/series")
 async def stats_series(platform: str | None = None, days: int = 7):
     """近 N 天每天采集到的新作品 / 新评论计数(按入库时间 created_at 分桶),供总览图表用。"""
-    from datetime import timedelta
-    days = max(1, min(days, 31))
-    today = datetime.utcnow().date()
-    labels = [(today - timedelta(days=days - 1 - i)).isoformat() for i in range(days)]
-    index = {d: i for i, d in enumerate(labels)}
-
-    def bucket(model) -> list[int]:
-        counts = [0] * days
-        with get_session() as s:
-            q = select(model.created_at)
-            if platform:
-                q = q.where(model.platform == platform)
-            for ts in s.exec(q).all():
-                if not ts:
-                    continue
-                key = (ts.date().isoformat() if hasattr(ts, "date") else str(ts)[:10])
-                i = index.get(key)
-                if i is not None:
-                    counts[i] += 1
-        return counts
-
-    return {"days": labels, "contents": bucket(ContentRecord),
-            "comments": bucket(CommentRecord)}
+    calendar = activity_days(max(1, min(days, 31)))
+    scope = None if platform == "all" else platform
+    with get_session() as session:
+        contents, _ = daily_counts(session, calendar, scope, ContentRecord, KeywordCollectionContent)
+        comments, _ = daily_counts(session, calendar, scope, CommentRecord)
+    return {"days": [day.isoformat() for day in calendar], "contents": contents, "comments": comments}
 
 
 @router.get("/api/reports/monitor.xlsx")
@@ -81,12 +74,7 @@ def export_monitor_report(
 
     platform = platform.strip() if platform else None
     group_name, tag = metadata_service._meta_text(group_name, 40), metadata_service._meta_text(tag, 24)
-    window_start = datetime.combine(start_date, time.min) if start_date else None
-    # Use an exclusive upper bound so the complete end date is included.
-    window_end = (
-        datetime.combine(end_date + timedelta(days=1), time.min)
-        if end_date else None
-    )
+    window_start, window_end = _report_bounds(start_date, end_date)
 
     def in_window(statement, model):
         if window_start:
@@ -167,7 +155,7 @@ def export_monitor_report(
         danmaku=danmaku,
         generated_at=datetime.now(),
     )
-    filename = f"creatorhub_monitor_report_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
+    filename = f"j-hub_monitor_report_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
     return StreamingResponse(
         iter([payload]),
         media_type=REPORT_MIME,
@@ -184,10 +172,10 @@ def _report_bounds(
 ) -> tuple[datetime | None, datetime | None]:
     if start_date and end_date and start_date > end_date:
         raise HTTPException(400, "开始日期不能晚于结束日期")
-    start = datetime.combine(start_date, time.min) if start_date else None
+    start = local_midnight_utc(start_date) if start_date else None
     end = (
-        datetime.combine(end_date + timedelta(days=1), time.min)
-        if end_date else None
+        local_midnight_utc(end_date + timedelta(days=1))
+        if end_date and end_date < date.max else None
     )
     return start, end
 

@@ -4,9 +4,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CreatorHub</title>
+<title>J-hub</title>
+<link rel="icon" type="image/svg+xml" href="/static/j-hub.svg">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f5f5f7">
+<meta name="theme-color" content="#f5f7fb">
 <script src="/static/appearance.js"></script>
 <!-- System fonts render immediately, including when the workbench is offline. -->
 <style>
@@ -2511,7 +2512,7 @@
 
 
   /* ═══════════════════════════════════════════════════════════════════════════
-   * CreatorHub Matrix Command Center, Account Matrix & Unified Media Hub Styles
+   * J-hub Matrix Command Center, Account Matrix & Unified Media Hub Styles
    * ═══════════════════════════════════════════════════════════════════════════ */
   .pswitch { flex-wrap:nowrap; max-width:100%; min-width:0; overflow-x:auto; scrollbar-width:none; }
   .pswitch::-webkit-scrollbar { display:none; }
@@ -11791,10 +11792,13 @@
 <link rel="stylesheet" href="/static/appearance.css">
 <link rel="stylesheet" href="/static/workbench.css">
 <link rel="stylesheet" href="/static/agent.css">
+<link rel="stylesheet" href="/static/studio.css">
+<link rel="stylesheet" href="/static/glasswork.css">
+<script defer src="/static/glasswork.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要内容</a>
-<div id="busy-spinner" role="status" aria-live="polite" aria-hidden="true"><span class="bs-ring"></span><span class="bs-label" id="bs-label">处理中</span></div>
+<div id="busy-spinner" data-glasswork role="status" aria-live="polite" aria-hidden="true"><span class="bs-ring"></span><span class="bs-label" id="bs-label">处理中</span></div>
 
 <!-- icon sprite -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false" data-icon-set="lucide">
@@ -11841,7 +11845,7 @@
   <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6" /> <path d="M10 14 21 3" /> <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 17H5" /> <path d="M19 7h-9" /> <circle cx="17" cy="17" r="3" /> <circle cx="7" cy="7" r="3" /></symbol>
-  <symbol id="i-overview" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M9 21V9" /></symbol>
+  <symbol id="i-overview" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1" /> <rect width="7" height="5" x="14" y="3" rx="1" /> <rect width="7" height="9" x="14" y="12" rx="1" /> <rect width="7" height="5" x="3" y="16" rx="1" /></symbol>
   <symbol id="i-captions" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2" ry="2" /> <path d="M7 15h4M15 15h2M7 11h2M13 11h4" /></symbol>
   <symbol id="i-automation" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6V2H8" /> <path d="M15 11v2" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="M20 16a2 2 0 0 1-2 2H8.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 4 20.286V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z" /> <path d="M9 11v2" /></symbol>
   <symbol id="i-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14" /> <path d="M12 6v14" /> <path d="M8 8v12" /> <path d="M4 4v16" /></symbol>
@@ -11871,20 +11875,25 @@
   <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5" /> <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></symbol>
   <symbol id="i-rocket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" /> <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09" /> <path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z" /> <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05" /></symbol>
+  <symbol id="i-rail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 21a8 8 0 0 0-16 0" /> <circle cx="10" cy="8" r="5" /> <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" /></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16v5" /> <path d="M16 14.639V21" /> <path d="M20 10.656V21" /> <path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15" /> <path d="M4 18.463V21" /> <path d="M8 14.656V21" /></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" /> <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" /> <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" /></symbol>
   <symbol id="i-trending" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7h6v6" /> <path d="m22 7-8.5 8.5-5-5L2 17" /></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="3" width="5" height="18" rx="1" /> <rect x="5" y="3" width="5" height="18" rx="1" /></symbol>
   <symbol id="i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></symbol>
 </svg>
 
-<header>
+<header data-glasswork>
   <div class="header-inner">
     <button class="ghost mobile-nav-toggle" id="nav-toggle" type="button" aria-label="打开导航" aria-controls="main-sidebar" aria-expanded="false"><svg aria-hidden="true"><use href="#i-menu"/></svg></button>
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><svg><use href="#i-brand"/></svg></span>
+      <img class="brand-mark" src="/static/j-hub.svg" alt="" width="36" height="36">
       <div class="brand-copy">
-        <h1>CreatorHub<span class="badge-lite">LITE</span></h1>
+        <h1>J-hub</h1>
         <span class="brand-sub">多平台内容工作台</span>
       </div>
+      <button type="button" id="rail-toggle" class="ghost" aria-label="收起导航" aria-expanded="true" aria-controls="main-sidebar" title="收起导航"><svg aria-hidden="true"><use href="#i-rail"/></svg></button>
     </div>
     <div class="pswitch-host" id="pswitch-host">
       <div class="pswitch" role="tablist" aria-label="平台切换">
@@ -11904,7 +11913,7 @@
       </div>
     </div>
     <div class="header-actions">
-      <button class="ghost command-trigger" id="command-trigger" type="button" aria-label="搜索功能" aria-haspopup="dialog" aria-controls="command-dialog" aria-keyshortcuts="Control+k Meta+k" title="搜索功能（Ctrl / ⌘ K）"><svg aria-hidden="true"><use href="#i-logo"/></svg><kbd>Ctrl K</kbd></button>
+      <button class="ghost command-trigger" id="command-trigger" type="button" aria-label="搜索功能" aria-haspopup="dialog" aria-controls="command-dialog" aria-keyshortcuts="Control+k Meta+k" title="搜索功能（Ctrl / ⌘ K）"><svg aria-hidden="true"><use href="#i-logo"/></svg><span>搜索功能</span><kbd>Ctrl K</kbd></button>
       <button class="ghost activity-trigger is-idle" id="activity-trigger" type="button" aria-label="活动任务中心" aria-expanded="false" aria-controls="activity-drawer" title="活动任务中心 · 查看后台实时进度" onclick="window.CreatorHubProgress?.toggleDrawer()">
         <svg class="act-ic" aria-hidden="true"><use href="#i-bolt"/></svg>
         <span class="act-dot" aria-hidden="true"></span>
@@ -11917,8 +11926,8 @@
     </div>
   </div>
 </header>
-<div id="pswitch-popover" class="pswitch-popover" role="dialog" aria-label="切换平台" hidden></div>
-<aside id="activity-drawer" class="activity-drawer" role="region" aria-label="活动任务中心" hidden>
+<div id="pswitch-popover" class="pswitch-popover" data-glasswork role="dialog" aria-label="切换平台" hidden></div>
+<aside id="activity-drawer" class="activity-drawer" data-glasswork role="region" aria-label="活动任务中心" hidden>
   <div class="activity-drawer-head">
     <div class="activity-drawer-title">
       <b>活动任务中心</b>
@@ -11938,7 +11947,8 @@
 <aside class="sidebar" id="main-sidebar" aria-label="功能导航">
   <div class="sidebar-mobile-head"><b>工作台导航</b><button class="ghost" id="nav-close" type="button" aria-label="关闭导航"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
   <nav class="nav" aria-label="主导航">
-    <button class="navitem" data-tab="overview" onclick="switchTab('overview', true)"><svg><use href="#i-overview"/></svg><span class="nav-label">指挥概览</span></button>
+    <div class="nav-sep">工作空间</div>
+    <button class="navitem" data-tab="overview" onclick="switchTab('overview', true)"><svg><use href="#i-overview"/></svg><span class="nav-label">工作台概览</span></button>
     <button class="navitem" data-tab="media-hub" onclick="switchTab('media-hub', true)"><svg><use href="#i-image"/></svg><span class="nav-label">汇总预览库</span></button>
     <button class="navitem" data-tab="remix-studio" onclick="switchTab('remix-studio', true)"><svg><use href="#i-film"/></svg><span class="nav-label">视频二创</span></button>
     <button class="navitem" data-tab="accounts" onclick="switchTab('accounts', true)"><svg><use href="#i-card"/></svg><span class="nav-label">账号矩阵</span><span class="nav-badge" id="tb-acc">0</span></button>
@@ -11962,6 +11972,8 @@
     <button class="navitem" data-tab="notifications" onclick="switchTab('notifications', true)"><svg><use href="#i-bell"/></svg><span class="nav-label">通知渠道</span></button>
     <button class="navitem" data-tab="settings" onclick="switchTab('settings', true)"><svg><use href="#i-settings"/></svg><span class="nav-label">系统设置</span></button>
   </nav>
+  <!-- workspace-account -->
+  <a class="upstream-link" href="https://github.com/3441293738/creatorhub" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#i-brand"/></svg>基于 CreatorHub<svg aria-hidden="true"><use href="#i-external"/></svg></a>
 </aside>
 <main id="main-content" tabindex="-1">
   <div class="page-context" id="page-context">
@@ -12159,7 +12171,7 @@
         <label class="switch-row adsp-switch-row">
           <input id="adspower-close-idle" type="checkbox" checked onchange="saveAdspowerConfig({ silent: true })">
           <span class="switch-copy">
-            <b>空闲回收时自动关闭由 CreatorHub 拉起的 AdsPower 窗口</b>
+            <b>空闲回收时自动关闭由 J-hub 拉起的 AdsPower 窗口</b>
             <span>仅回收本程序自动启动的环境窗口，不会关闭你手动打开的窗口</span>
           </span>
         </label>
@@ -14552,7 +14564,7 @@
       </div>
 
       <!-- 6. 吸底操作与备份栏 -->
-      <div class="eng-sticky-bar" id="eng-sticky-bar">
+      <div class="eng-sticky-bar" id="eng-sticky-bar" data-glasswork>
         <div class="eng-sticky-status">
           <span class="status-text" id="engine-settings-status" role="status" aria-live="polite">正在读取配置…</span>
           <button type="button" class="ghost sm" id="engine-settings-retry" onclick="CreatorHubEngineSettings.load()" hidden>重新读取</button>
@@ -14705,7 +14717,7 @@
       </details>
 
       <div class="dy-cli-note">
-        <b>说明与边界</b>：抖音官方 <code>douyin-open-cli</code> 当前仅开放<b>本账号作品列表同步</b>与<b>视频文案直取</b>两项只读能力；作品发布、评论读写、关键词搜索、账号体检、他人主页监控、无水印下载、私信与弹幕均由 CreatorHub 原生引擎提供。CLI 登录会通过字节 PC 设备 SDK 采集本机硬件指纹，推荐用于<b>个人/自营核心号</b>，不建议用于高频多号营销矩阵。详见 <a href="https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/microapp/86028a46-aa98-44d8-96eb-7b6add11cbe9.html" target="_blank" rel="noopener noreferrer">抖音 CLI 开放接口使用说明</a>。
+        <b>说明与边界</b>：抖音官方 <code>douyin-open-cli</code> 当前仅开放<b>本账号作品列表同步</b>与<b>视频文案直取</b>两项只读能力；作品发布、评论读写、关键词搜索、账号体检、他人主页监控、无水印下载、私信与弹幕均由 J-hub 原生引擎提供。CLI 登录会通过字节 PC 设备 SDK 采集本机硬件指纹，推荐用于<b>个人/自营核心号</b>，不建议用于高频多号营销矩阵。详见 <a href="https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/microapp/86028a46-aa98-44d8-96eb-7b6add11cbe9.html" target="_blank" rel="noopener noreferrer">抖音 CLI 开放接口使用说明</a>。
       </div>
     </div>
   </div>
@@ -14819,7 +14831,7 @@
           <div class="row-between gap-wrap">
             <div class="row gap-wrap">
               <span class="pill pending" id="ch-bridge-badge">未启动</span>
-              <span class="field-help" id="ch-bridge-status-text" style="margin:0">仅在需要由 CreatorHub 托管本机 127.0.0.1 WMPF 转发桥时启动。</span>
+              <span class="field-help" id="ch-bridge-status-text" style="margin:0">仅在需要由 J-hub 托管本机 127.0.0.1 WMPF 转发桥时启动。</span>
             </div>
             <button type="button" class="ghost sm" id="ch-bridge-refresh-btn" onclick="CreatorHubChannelsProtocol.discover()"><svg aria-hidden="true"><use href="#i-refresh"/></svg>刷新微信进程</button>
           </div>
@@ -14833,7 +14845,7 @@
             <div class="form-field">
               <label for="ch-bridge-cdp-port">CDP 转发端口</label>
               <input id="ch-bridge-cdp-port" type="number" min="1024" max="65535" step="1" value="9422">
-              <p class="field-help">仅供 CreatorHub 通过带控制口令的本地 WebSocket 接入（默认 9422）。</p>
+              <p class="field-help">仅供 J-hub 通过带控制口令的本地 WebSocket 接入（默认 9422）。</p>
             </div>
           </div>
           <div class="form-field">
@@ -14851,7 +14863,7 @@
 
       <div class="form-note">
         <svg aria-hidden="true"><use href="#i-info"/></svg>
-        <span>首次点击「一键连接本机微信」后，只需在电脑微信「文件传输助手」粘贴并点开一次桥接链接（保持窗口最小化即可）；此后重启 CreatorHub 会自动恢复连接，无需重复配置。</span>
+        <span>首次点击「一键连接本机微信」后，只需在电脑微信「文件传输助手」粘贴并点开一次桥接链接（保持窗口最小化即可）；此后重启 J-hub 会自动恢复连接，无需重复配置。</span>
       </div>
     </div>
   </div>
@@ -16807,7 +16819,7 @@
   </div>
 </div>
 
-<dialog class="command-dialog" id="command-dialog" aria-labelledby="command-title" aria-describedby="command-hint">
+<dialog class="command-dialog" id="command-dialog" data-glasswork aria-labelledby="command-title" aria-describedby="command-hint">
   <div class="command-header"><h2 id="command-title">搜索功能</h2><button class="ghost" id="command-close" type="button" aria-label="关闭功能搜索"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
   <div class="command-search"><input id="command-search" type="search" placeholder="搜索页面、功能或设置…" aria-label="搜索页面或功能" aria-controls="command-results" autocomplete="off"></div>
   <div class="command-results" id="command-results"></div>
@@ -16815,7 +16827,7 @@
 </dialog>
 <div id="toasts" aria-live="polite" aria-atomic="false"></div>
 <div id="agent-root"></div>
-<button id="backtop" class="ghost" type="button" tabindex="-1" aria-hidden="true" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="返回顶部" title="返回顶部"><svg><use href="#i-next"/></svg></button>
+<button id="backtop" class="ghost" data-glasswork type="button" tabindex="-1" aria-hidden="true" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="返回顶部" title="返回顶部"><svg><use href="#i-next"/></svg></button>
 
 <script src="/static/submissions.js"></script>
 <script src="/static/engine-settings.js"></script>

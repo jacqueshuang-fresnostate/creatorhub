@@ -1146,7 +1146,8 @@ def _share_history_local_path(
     return None
 
 
-@router.api_route("/api/share-download/history/{record_id}/cover", methods=["GET", "HEAD"])
+@router.get("/api/share-download/history/{record_id}/cover")
+@router.head("/api/share-download/history/{record_id}/cover")
 async def share_download_history_cover(record_id: int):
     """优先返回链接下载历史已落盘的本地封面/图集首图；无本地缩略图时自动持久化缓存。"""
     with get_session() as s:
@@ -1163,7 +1164,8 @@ async def share_download_history_cover(record_id: int):
     raise HTTPException(404, "封面不存在")
 
 
-@router.api_route("/api/share-download/history/{record_id}/media/{media_index}", methods=["GET", "HEAD"])
+@router.get("/api/share-download/history/{record_id}/media/{media_index}")
+@router.head("/api/share-download/history/{record_id}/media/{media_index}")
 async def share_download_history_media(record_id: int, media_index: int):
     """返回链接下载历史中的本地媒体，供作品预览复用。"""
     with get_session() as s:

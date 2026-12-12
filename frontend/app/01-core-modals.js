@@ -250,6 +250,7 @@ function toast(msg, type = "info", ms = 3600) {
   const box = $("toasts");
   const el = document.createElement("div");
   el.className = `toast ${type}`;
+  if (type === "info") el.dataset.glasswork = "";
   el.setAttribute("role", type === "err" ? "alert" : "status");
   const sym = type === "ok" ? "i-check" : type === "err" ? "i-x" : "i-info";
   el.innerHTML = `${ic(sym)}<span>${esc(displayMsg)}</span>` +

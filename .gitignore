@@ -43,6 +43,17 @@ data/
 media/
 logs/
 *.db
+portal.sqlite3*
+.workspace-owner
+.env
+.env.*
+/secrets/
+initial-admin-password
+initial-admin-password.new
+mysql-password
+mysql-instance
+revoke-on-restore
+access-password
 config.yaml
 
 # 内部方案文档(不随公开仓库发布)
@@ -56,3 +67,6 @@ _ref/
 
 # 本地临时缓存目录
 pytest-of-*/
+
+# Local visual review
+.taste-skill/

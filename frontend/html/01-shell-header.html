@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CreatorHub</title>
+<title>J-hub</title>
+<link rel="icon" type="image/svg+xml" href="/static/j-hub.svg">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f5f5f7">
+<meta name="theme-color" content="#f5f7fb">
 <script src="/static/appearance.js"></script>
 <!-- System fonts render immediately, including when the workbench is offline. -->
 <style>
@@ -14,10 +15,13 @@
 <link rel="stylesheet" href="/static/appearance.css">
 <link rel="stylesheet" href="/static/workbench.css">
 <link rel="stylesheet" href="/static/agent.css">
+<link rel="stylesheet" href="/static/studio.css">
+<link rel="stylesheet" href="/static/glasswork.css">
+<script defer src="/static/glasswork.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要内容</a>
-<div id="busy-spinner" role="status" aria-live="polite" aria-hidden="true"><span class="bs-ring"></span><span class="bs-label" id="bs-label">处理中</span></div>
+<div id="busy-spinner" data-glasswork role="status" aria-live="polite" aria-hidden="true"><span class="bs-ring"></span><span class="bs-label" id="bs-label">处理中</span></div>
 
 <!-- icon sprite -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false" data-icon-set="lucide">
@@ -86,15 +90,16 @@
   <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /> <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></symbol>
 </svg>
 
-<header>
+<header data-glasswork>
   <div class="header-inner">
     <button class="ghost mobile-nav-toggle" id="nav-toggle" type="button" aria-label="打开导航" aria-controls="main-sidebar" aria-expanded="false"><svg aria-hidden="true"><use href="#i-menu"/></svg></button>
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><svg><use href="#i-brand"/></svg></span>
+      <img class="brand-mark" src="/static/j-hub.svg" alt="" width="36" height="36">
       <div class="brand-copy">
-        <h1>CreatorHub<span class="badge-lite">LITE</span></h1>
+        <h1>J-hub</h1>
         <span class="brand-sub">多平台内容工作台</span>
       </div>
+      <button type="button" id="rail-toggle" class="ghost" aria-label="收起导航" aria-expanded="true" aria-controls="main-sidebar" title="收起导航"><svg aria-hidden="true"><use href="#i-rail"/></svg></button>
     </div>
     <div class="pswitch-host" id="pswitch-host">
       <div class="pswitch" role="tablist" aria-label="平台切换">
@@ -114,7 +119,7 @@
       </div>
     </div>
     <div class="header-actions">
-      <button class="ghost command-trigger" id="command-trigger" type="button" aria-label="搜索功能" aria-haspopup="dialog" aria-controls="command-dialog" aria-keyshortcuts="Control+k Meta+k" title="搜索功能（Ctrl / ⌘ K）"><svg aria-hidden="true"><use href="#i-logo"/></svg><kbd>Ctrl K</kbd></button>
+      <button class="ghost command-trigger" id="command-trigger" type="button" aria-label="搜索功能" aria-haspopup="dialog" aria-controls="command-dialog" aria-keyshortcuts="Control+k Meta+k" title="搜索功能（Ctrl / ⌘ K）"><svg aria-hidden="true"><use href="#i-logo"/></svg><span>搜索功能</span><kbd>Ctrl K</kbd></button>
       <button class="ghost activity-trigger is-idle" id="activity-trigger" type="button" aria-label="活动任务中心" aria-expanded="false" aria-controls="activity-drawer" title="活动任务中心 · 查看后台实时进度" onclick="window.CreatorHubProgress?.toggleDrawer()">
         <svg class="act-ic" aria-hidden="true"><use href="#i-bolt"/></svg>
         <span class="act-dot" aria-hidden="true"></span>
@@ -127,8 +132,8 @@
     </div>
   </div>
 </header>
-<div id="pswitch-popover" class="pswitch-popover" role="dialog" aria-label="切换平台" hidden></div>
-<aside id="activity-drawer" class="activity-drawer" role="region" aria-label="活动任务中心" hidden>
+<div id="pswitch-popover" class="pswitch-popover" data-glasswork role="dialog" aria-label="切换平台" hidden></div>
+<aside id="activity-drawer" class="activity-drawer" data-glasswork role="region" aria-label="活动任务中心" hidden>
   <div class="activity-drawer-head">
     <div class="activity-drawer-title">
       <b>活动任务中心</b>
@@ -148,7 +153,8 @@
 <aside class="sidebar" id="main-sidebar" aria-label="功能导航">
   <div class="sidebar-mobile-head"><b>工作台导航</b><button class="ghost" id="nav-close" type="button" aria-label="关闭导航"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
   <nav class="nav" aria-label="主导航">
-    <button class="navitem" data-tab="overview" onclick="switchTab('overview', true)"><svg><use href="#i-overview"/></svg><span class="nav-label">指挥概览</span></button>
+    <div class="nav-sep">工作空间</div>
+    <button class="navitem" data-tab="overview" onclick="switchTab('overview', true)"><svg><use href="#i-overview"/></svg><span class="nav-label">工作台概览</span></button>
     <button class="navitem" data-tab="media-hub" onclick="switchTab('media-hub', true)"><svg><use href="#i-image"/></svg><span class="nav-label">汇总预览库</span></button>
     <button class="navitem" data-tab="remix-studio" onclick="switchTab('remix-studio', true)"><svg><use href="#i-film"/></svg><span class="nav-label">视频二创</span></button>
     <button class="navitem" data-tab="accounts" onclick="switchTab('accounts', true)"><svg><use href="#i-card"/></svg><span class="nav-label">账号矩阵</span><span class="nav-badge" id="tb-acc">0</span></button>
@@ -172,6 +178,8 @@
     <button class="navitem" data-tab="notifications" onclick="switchTab('notifications', true)"><svg><use href="#i-bell"/></svg><span class="nav-label">通知渠道</span></button>
     <button class="navitem" data-tab="settings" onclick="switchTab('settings', true)"><svg><use href="#i-settings"/></svg><span class="nav-label">系统设置</span></button>
   </nav>
+  <!-- workspace-account -->
+  <a class="upstream-link" href="https://github.com/3441293738/creatorhub" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#i-brand"/></svg>基于 CreatorHub<svg aria-hidden="true"><use href="#i-external"/></svg></a>
 </aside>
 <main id="main-content" tabindex="-1">
   <div class="page-context" id="page-context">

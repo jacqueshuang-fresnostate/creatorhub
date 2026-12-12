@@ -8,16 +8,16 @@ from tkinter import ttk
 from desktop.installer_assets import render_brand_icon
 
 COLORS = {
-    "bg": "#f4f5f8", "surface": "#ffffff", "fg": "#2c313c",
-    "strong": "#14161c", "muted": "#525866", "line": "#dcdfe6",
-    "soft": "#eef0f5", "accent": "#d9244e", "hover": "#bf1b41",
+    "bg": "#f5f7fb", "surface": "#ffffff", "fg": "#34425b",
+    "strong": "#17223a", "muted": "#525866", "line": "#dcdfe6",
+    "soft": "#eef0f5", "accent": "#3859ed", "hover": "#2e49cf",
     "success": "#0d8a4e", "success_bg": "#eaf6f0",
     "warning": "#b45309", "warning_bg": "#fef5e7",
 }
 
 
 def brand_image(size=64):
-    """Rasterize the CreatorHub prism-play brand mark for titlebar/tray/EXE icons."""
+    """Rasterize the J-hub brand mark for titlebar/tray/EXE icons."""
     return render_brand_icon(size, dark=False)
 
 
@@ -108,7 +108,7 @@ class LauncherView:
     def __init__(self, owner, version):
         self.owner = owner
         root = owner.root
-        root.title("CreatorHub · 启动管理器")
+        root.title("J-hub · 启动管理器")
         root.geometry("840x670")
         root.minsize(780, 650)
         configure_styles(root)
@@ -124,12 +124,9 @@ class LauncherView:
         header.columnconfigure(1, weight=1)
         mark = tk.Canvas(header, width=48, height=48, bg=COLORS["bg"], highlightthickness=0)
         mark.grid(row=0, column=0, rowspan=2, padx=(0, 14))
-        # Same magnifier mark as frontend/brand.svg, with Web brand accents.
-        mark.create_oval(5, 5, 35, 35, outline="#25c9ce", width=3)
-        mark.create_oval(9, 5, 39, 35, outline=COLORS["accent"], width=3)
-        mark.create_oval(18, 15, 29, 26, outline=COLORS["accent"], width=2)
-        mark.create_line(34, 32, 44, 43, fill=COLORS["accent"], width=3)
-        ttk.Label(header, text="CreatorHub", style="Title.TLabel").grid(row=0, column=1, sticky="w")
+        self.header_icon = ImageTk.PhotoImage(brand_image(44), master=root)
+        mark.create_image(24, 24, image=self.header_icon)
+        ttk.Label(header, text="J-hub", style="Title.TLabel").grid(row=0, column=1, sticky="w")
         ttk.Label(header, text="启动管理器  /  你的本地内容工作台", style="Subtitle.TLabel").grid(row=1, column=1, sticky="w")
         ttk.Label(header, text=f"桌面版 {version}", style="Idle.TLabel").grid(row=0, column=2, rowspan=2)
 

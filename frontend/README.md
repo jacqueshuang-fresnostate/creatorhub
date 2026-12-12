@@ -16,9 +16,9 @@ npm run build:ui
 - `announcements.jsx`：系统公告与使用注意事项弹窗组件（支持远程拉取更新与本地内置兜底，替代旧版新手向导）。
 - `agent.jsx`、`agent.css`：AI 助手浮窗组件与样式源码。
 - `ui/primitives.jsx`、`ui/motion.js`：基于 Radix UI 的抽屉、标签页、菜单、自定义下拉选择器与动效原语。
-- `brand.svg`：原始 Logo，独立于通用图标。
+- `j-hub.svg`：工作台与桌面标识；`brand.svg` 保留 CreatorHub 原始标识，用于来源链接。
 - `icons.mjs`：生成本地 Lucide 图标集合，保留已有图标 ID。
-- `app/web/appearance.css`、`workbench.css`：共享样式。
+- `app/web/appearance.css`、`workbench.css`、`studio.css`：主题、业务面板与共享外壳、仪表盘样式。`saas/portal.css` 为同一站点下的会员端与管理员端，`app/web/member-session.js` 仅注入托管工作台。
 - `app/web/index.html`、`app/web/app.js`、`app/web/agent.css`、`app/web/workbench.js`：随项目提供的构建产物（支持无 Node 环境直接运行），**请勿直接手工编辑产物文件**，修改 `frontend/` 下对应源码后运行 `npm run build:ui` 重新生成。
 
 业务表单移动而不复制，保留字段 ID、事件与提交逻辑。失败保留输入，恢复连接不自动重放写操作。修改弹窗时需保持键盘焦点、内部滚动及减少动态效果的兼容。
@@ -39,7 +39,7 @@ python -m preview.capture_screenshots
 
 演示时间固定在 `preview/capture_screenshots.py` 的 `CAPTURE_TIME`，发布预览使用 `preview/fixtures/publish-cover.svg`。新增截图时同步维护 `SCENES` 和 README 的图片入口。
 
-在线演示由 `preview/build_preview.py` 复用相同界面资源；提交到 `main` 后由 `.github/workflows/pages-preview.yml` 更新 GitHub Pages。
+在线演示由 `preview/build_preview.py` 复用相同界面资源；获得发布授权并设置仓库变量 `JHUB_PUBLIC_PREVIEW=true` 后，提交到 `main` 由 `.github/workflows/pages-preview.yml` 更新 GitHub Pages。
 
 ## 依赖许可证
 

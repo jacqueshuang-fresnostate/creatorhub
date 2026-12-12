@@ -74,23 +74,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $compiler "/DAppVersion=$env:APP_VERSION" desktop/installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $file = Get-Item "dist/installer/CreatorHub-Setup-$env:APP_VERSION-windows-x64.exe"
+          $file = Get-Item "dist/installer/J-hub-Setup-$env:APP_VERSION-windows-x64.exe"
           "$((Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower())  $($file.Name)" | Set-Content dist/installer/SHA256.txt -Encoding ascii
       - name: Fetch verified previous release inventory
         # Size limits use compressed bytes and expanded bytes separately.
         run: python desktop/fetch_update_base.py --version $env:APP_VERSION
       - name: Enforce installer size budget
-        run: python desktop/package_report.py dist/windows/CreatorHub --installer "dist/installer/CreatorHub-Setup-$env:APP_VERSION-windows-x64.exe" --output dist/installer/package-size.json --max-installer-mib 110 --max-bundle-mib 330
+        run: python desktop/package_report.py dist/windows/J-hub --installer "dist/installer/J-hub-Setup-$env:APP_VERSION-windows-x64.exe" --output dist/installer/package-size.json --max-installer-mib 110 --max-bundle-mib 330
       - name: Build file delta and release inventory
         run: python desktop/build_update.py --version $env:APP_VERSION --base-manifest build/windows/update-base.json
       - uses: actions/upload-artifact@v4
         with:
-          name: CreatorHub-Windows-Installer
+          name: J-hub-Windows-Installer
           path: dist/installer/*
           if-no-files-found: error
 
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: vars.JHUB_DESKTOP_RELEASE == 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: windows
     runs-on: ubuntu-latest
     permissions:
@@ -98,7 +98,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: CreatorHub-Windows-Installer
+          name: J-hub-Windows-Installer
           path: installer
       - name: Publish installer and checksum
         env:
@@ -118,10 +118,10 @@ jobs:
               exit 0
             fi
           else
-            gh release create "$TAG" --verify-tag --draft --title "CreatorHub $TAG" --notes-file RELEASE_NOTES.md
+            gh release create "$TAG" --verify-tag --draft --title "J-hub $TAG" --notes-file RELEASE_NOTES.md
           fi
-          assets=("CreatorHub-Setup-$APP_VERSION-windows-x64.exe" "CreatorHub-Update-$APP_VERSION-windows-x64.json" SHA256.txt)
-          for delta in CreatorHub-Delta-*-to-"$APP_VERSION"-windows-x64.zip; do
+          assets=("J-hub-Setup-$APP_VERSION-windows-x64.exe" "J-hub-Update-$APP_VERSION-windows-x64.json" SHA256.txt)
+          for delta in J-hub-Delta-*-to-"$APP_VERSION"-windows-x64.zip; do
             [ ! -f "$delta" ] || assets+=("$delta")
           done
           gh release upload "$TAG" "${assets[@]}" --clobber

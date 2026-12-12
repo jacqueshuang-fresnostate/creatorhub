@@ -1,0 +1,14 @@
+# Only copy platform-independent CLI jars, not Flyway's x86 JVM or native tools.
+ARG CLI_PLATFORM=linux/amd64
+FROM --platform=$CLI_PLATFORM flyway/flyway:11.15.0-alpine AS cli
+FROM eclipse-temurin:21-jre
+WORKDIR /flyway
+COPY --from=cli /flyway/lib/ lib/
+COPY --from=cli /flyway/licenses/ licenses/
+COPY --from=cli /flyway/drivers/mariadb-java-client-*.jar drivers/
+COPY --from=cli /flyway/flyway ./flyway
+COPY docker/flyway.sh ./migrate.sh
+COPY saas/migrations/ sql/
+USER 10001:10001
+ENTRYPOINT ["/bin/sh", "/flyway/migrate.sh"]
+CMD ["migrate"]

@@ -51,7 +51,7 @@
     if (!meta) return;
     const background = document.body && window.getComputedStyle
       ? window.getComputedStyle(document.body).getPropertyValue("--bg").trim() : "";
-    meta.content = background || (snapshot().resolvedTheme === "dark" ? "#090b10" : "#f5f5f7");
+    meta.content = background || (snapshot().resolvedTheme === "dark" ? "#0e1421" : "#f5f7fb");
   }
   let _themeFrame = 0;
   function apply() {

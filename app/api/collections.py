@@ -205,10 +205,8 @@ def _get_collection_content(session, job_id: int,
     return row
 
 
-@router.api_route(
-    "/api/collections/{job_id}/contents/{content_id}/cover",
-    methods=["GET", "HEAD"],
-)
+@router.get("/api/collections/{job_id}/contents/{content_id}/cover")
+@router.head("/api/collections/{job_id}/contents/{content_id}/cover")
 async def keyword_collection_content_cover(job_id: int, content_id: int):
     """优先直接返回本地已下载的作品封面或图集首图；未下载作品则自动持久化缓存到本地磁盘后返回。"""
     with get_session() as session:
@@ -286,10 +284,8 @@ async def keyword_collection_content_media(job_id: int, content_id: int):
         }
 
 
-@router.api_route(
-    "/api/collections/{job_id}/contents/{content_id}/local-media/{media_index}",
-    methods=["GET", "HEAD"],
-)
+@router.get("/api/collections/{job_id}/contents/{content_id}/local-media/{media_index}")
+@router.head("/api/collections/{job_id}/contents/{content_id}/local-media/{media_index}")
 async def keyword_collection_local_media(job_id: int, content_id: int,
                                          media_index: int):
     """Stream a downloaded collection media file for inline browser preview."""

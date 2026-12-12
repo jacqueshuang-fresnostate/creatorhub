@@ -24,13 +24,13 @@ def version_tuple(value):
 
 def manifest_name(version):
     version_tuple(version)
-    return f"CreatorHub-Update-{version}-windows-x64.json"
+    return f"J-hub-Update-{version}-windows-x64.json"
 
 
 def delta_name(base, version):
     version_tuple(base)
     version_tuple(version)
-    return f"CreatorHub-Delta-{base}-to-{version}-windows-x64.zip"
+    return f"J-hub-Delta-{base}-to-{version}-windows-x64.zip"
 
 
 def valid_digest(value):
@@ -46,7 +46,7 @@ def file_path(value):
             not p or p in {".", ".."} or p.endswith((".", " "))
             or re.search(r'[<>:"\\|?*\x00-\x1f]', p) or re.fullmatch(reserved, p)
             for p in parts)
-            or not (value == "CreatorHub.exe" or (len(parts) > 1 and parts[0] == "_internal"))):
+            or not (value == "J-hub.exe" or (len(parts) > 1 and parts[0] == "_internal"))):
         raise ValueError("Manifest names a non-application path")
     return value
 
@@ -88,7 +88,7 @@ def validate_files(files):
             raise ValueError("Invalid or duplicate application file")
         seen.add(name)
         total += entry["size"]
-    if total > MAX_TREE_SIZE or not {"creatorhub.exe", "_internal/desktop-version.txt"} <= seen:
+    if total > MAX_TREE_SIZE or not {"j-hub.exe", "_internal/desktop-version.txt"} <= seen:
         raise ValueError("Incomplete or oversized application inventory")
     for name in seen:
         if any("/".join(name.split("/")[:i]) in seen for i in range(1, len(name.split("/")))):

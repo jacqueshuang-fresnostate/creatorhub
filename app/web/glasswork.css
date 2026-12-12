@@ -1,0 +1,77 @@
+/*! Glasswork v1.1.0 · Copyright (c) 2026 Kubai087 · MIT, see glasswork-LICENSE.txt.
+ * Adapted from kubai087/glasswork/glass.css. Namespaced to coexist with J-hub's --ink
+ * and --radius. Only opt-in surfaces own the four material declarations.
+ */
+.gw-filter-defs { position:absolute; width:0; height:0; overflow:hidden; pointer-events:none; }
+
+[data-glasswork] {
+  --glass-lens: ;
+  --gw-ink:#101727;
+  --gw-ink-muted:#222831;
+  --gw-tint:255 255 255;
+  --gw-floor:var(--gw-light-floor,.58);
+  --gw-thin:.06;
+  --gw-dense:.22;
+  --gw-saturation:1.8;
+  --gw-brightness:1.06;
+  --gw-catch:1;
+  --gw-bevel:1;
+  --gw-shadow:.11;
+  --gw-rim-shadows:
+    inset 1.5px 1.5px 1px -1px rgb(255 255 255 / var(--gw-catch)),
+    inset -1.5px -1.5px 1px -1px rgb(255 255 255 / calc(.6 * var(--gw-catch))),
+    inset 0 0 0 .5px rgb(255 255 255 / calc(.3 * var(--gw-catch))),
+    0 0 0 .5px rgb(0 0 0 / var(--gw-shadow)),
+    0 4px 16px rgb(0 0 0 / var(--gw-shadow)),
+    inset 0 6px 8px -6px rgb(255 255 255 / calc(.5 * var(--gw-bevel))),
+    inset 4px 0 8px -6px rgb(255 255 255 / calc(.22 * var(--gw-bevel))),
+    inset -4px 0 8px -6px rgb(255 255 255 / calc(.12 * var(--gw-bevel))),
+    inset 0 -6px 8px -6px rgb(0 0 0 / calc(.06 * var(--gw-bevel)));
+  --gw-alpha:min(.95,max(var(--gw-floor), var(--gw-sample-floor,0), calc(var(--gw-thin) + (var(--gw-dense) - var(--gw-thin)) * var(--gw-density,.35))));
+  --gw-filter:blur(var(--gw-blur,2px)) saturate(var(--gw-saturation)) contrast(1) brightness(var(--gw-brightness)) saturate(var(--gw-keep,1));
+  /* The opt-in material takes precedence over component backgrounds, including hover states. */
+  background:rgb(var(--gw-tint)) !important;
+  color:var(--gw-ink) !important;
+  box-shadow:var(--gw-rim-shadows) !important;
+  corner-shape:round;
+}
+[data-glasswork][data-kind="dark"], :root[data-theme="dark"] [data-glasswork]:not([data-kind]) {
+  --gw-ink:#fff;
+  --gw-ink-muted:#f0f1f4;
+  --gw-tint:30 30 34;
+  --gw-floor:var(--gw-dark-floor,.68);
+  --gw-thin:.16;
+  --gw-dense:.38;
+  --gw-saturation:1.6;
+  --gw-brightness:.8;
+  --gw-catch:.47;
+  --gw-bevel:.36;
+  --gw-shadow:.22;
+}
+@supports ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))) {
+  [data-glasswork] {
+    background:rgb(var(--gw-tint) / var(--gw-alpha)) !important;
+    -webkit-backdrop-filter:var(--gw-filter) !important;
+    backdrop-filter:var(--gw-filter) var(--glass-lens,) !important;
+  }
+}
+:root[data-transparency="reduced"] [data-glasswork] {
+  background:rgb(var(--gw-tint)) !important;
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+  box-shadow:none !important;
+}
+@media (prefers-reduced-transparency:reduce) {
+  [data-glasswork] {
+    background:rgb(var(--gw-tint)) !important;
+    -webkit-backdrop-filter:none !important;
+    backdrop-filter:none !important;
+    box-shadow:none !important;
+  }
+}
+@media (forced-colors:active) {
+  :root [data-glasswork] {
+    background:Canvas !important; color:CanvasText !important; box-shadow:none !important;
+    -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
+  }
+}

@@ -338,7 +338,7 @@ function shareHistoryRow(row) {
   </div>`;
   const quality = shareHistoryQuality(row);
   const hasPath = Boolean(shareHistoryFirstPath(row));
-  const durBadge = duration ? `<span class="thumb-dur">${esc(fmtDur(duration))}</span>` : "";
+  const durBadge = duration ? `<span class="thumb-dur"${safeMediaUrl(cover) ? " data-glasswork" : ""}>${esc(fmtDur(duration))}</span>` : "";
   const specSub = [quality, mediaCount > 1 ? `${mediaCount} 媒体` : (duration ? fmtDur(duration) : "")].filter(Boolean).join(" · ");
   return `<tr>
     <td class="content-check-cell"><input type="checkbox" data-id="${Number(row.id)}" onchange="shareHistoryToggleOne(${Number(row.id)},this.checked)" ${selShareHistory.has(row.id) ? "checked" : ""} aria-label="选择下载记录"></td>
@@ -447,7 +447,7 @@ async function exportShareHistoryReport(full = false, explicitBtn = null) {
     try {
       await _downloadExcelReport(
         "/api/reports/share-download-history.xlsx?" + _shareHistoryReportParams(full).toString(),
-        "creatorhub_share_download_history.xlsx",
+        "j-hub_share_download_history.xlsx",
       );
       const count = $("sd-history-filter-count")?.textContent?.trim();
       toast(`链接下载历史 ${full ? "全量" : "筛选结果"} Excel 已导出${!full && count ? `（${count}）` : ""}`, "ok");
@@ -750,7 +750,7 @@ const N_CHANNEL_META = {
     fields: [
       { key: "webhook", label: "Webhook 地址", required: true, sensitive: true, inputType: "url", full: true, placeholder: "https://open.feishu.cn/open-apis/bot/v2/hook/...", help: "支持 open.feishu.cn、open.larksuite.com 或私有化部署飞书 Webhook" },
       { key: "secret", label: "签名校验密钥（Secret）", sensitive: true, clearable: true, inputType: "password", placeholder: "未开启签名校验可留空", help: "飞书机器人安全设置中开启「签名校验」后生成" },
-      { key: "keyword", label: "自定义关键词（选填）", inputType: "text", placeholder: "例如：CreatorHub 或 告警", help: "开启关键词安全校验时填写，推送将自动确保命中" },
+      { key: "keyword", label: "自定义关键词（选填）", inputType: "text", placeholder: "例如：J-hub 或 告警", help: "开启关键词安全校验时填写，推送将自动确保命中" },
       { key: "msg_type", label: "消息样式", inputType: "select", defaultValue: "interactive", options: [["interactive", "交互卡片（推荐 · 自动配色与链接按钮）"], ["post", "富文本消息（分段结构化排版）"], ["text", "纯文本消息"]] },
       { key: "header_color", label: "卡片头部配色", inputType: "select", defaultValue: "auto", showWhen: { msg_type: "interactive" }, options: [["auto", "自动（告警红 / 预警橙 / 成功绿 / 常规蓝）"], ["blue", "科技蓝"], ["turquoise", "青绿"], ["green", "翡翠绿"], ["orange", "活力橙"], ["red", "告警红"], ["purple", "优雅紫"], ["indigo", "靛蓝"], ["grey", "中性灰"]] },
       { key: "at_all", label: "@所有人提醒", inputType: "switch", full: true, defaultValue: false, desc: "发送通知时自动 @群内所有成员（需机器人具备群内 @所有人权限）" },
@@ -780,7 +780,7 @@ const N_CHANNEL_META = {
     fields: [
       { key: "key", label: "设备 Key", required: true, sensitive: true, inputType: "password", placeholder: "从 Bark App 复制的设备 Key" },
       { key: "server", label: "推送服务器地址", inputType: "url", defaultValue: "https://api.day.app", placeholder: "https://api.day.app（支持自建 Bark 服务）" },
-      { key: "group", label: "消息分组", inputType: "text", defaultValue: "CreatorHub", placeholder: "CreatorHub" },
+      { key: "group", label: "消息分组", inputType: "text", defaultValue: "J-hub", placeholder: "J-hub" },
       { key: "level", label: "通知提醒级别", inputType: "select", defaultValue: "", options: [["", "自动（告警类自动使用时效性通知）"], ["active", "默认亮屏 (active)"], ["timeSensitive", "时效性通知 · 可穿透专注模式 (timeSensitive)"], ["passive", "静默加入列表 (passive)"], ["critical", "重要警告 · 忽略静音 (critical)"]] },
       { key: "sound", label: "自定义铃声（选填）", inputType: "text", full: true, placeholder: "留空使用默认提示音，如 minuet / bell / anticipate" },
     ],

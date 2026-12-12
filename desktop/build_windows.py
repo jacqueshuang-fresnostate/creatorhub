@@ -27,7 +27,7 @@ def main():
     staging = ROOT / "build" / "windows"
     staging.mkdir(parents=True, exist_ok=True)
     dist_root = (ROOT / args.dist_dir).resolve()
-    output = (dist_root / "CreatorHub").resolve()
+    output = (dist_root / "J-hub").resolve()
     if not output.is_relative_to(ROOT.resolve()):
         raise SystemExit("Build output must remain inside the repository")
     write_installer_assets(staging)
@@ -40,12 +40,12 @@ def main():
     # Independent updater survives replacement of the main onedir bundle.
     helper_dir = staging / "updater"
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
-                    "--name", "CreatorHubUpdater", "--paths", str(ROOT), "--distpath", str(helper_dir),
+                    "--name", "J-hubUpdater", "--paths", str(ROOT), "--distpath", str(helper_dir),
                     "--workpath", str(staging / "updater-work"), "--specpath", str(staging),
                     str(ROOT / "desktop" / "update_helper.py")], cwd=ROOT, check=True)
-    helper = helper_dir / "CreatorHubUpdater.exe"
+    helper = helper_dir / "J-hubUpdater.exe"
     command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--windowed",
-               "--name", "CreatorHub", "--icon", str(staging / "CreatorHub.ico"),
+               "--name", "J-hub", "--icon", str(staging / "J-hub.ico"),
                "--distpath", str(dist_root),
                "--workpath", str(staging / "work"), "--specpath", str(staging),
                "--paths", str(ROOT)]
@@ -64,7 +64,7 @@ def main():
         command += ["--add-data", f"{source};{destination}"]
     command.append(str(ROOT / "desktop" / "launcher.py"))
     subprocess.run(command, cwd=ROOT, check=True)
-    print("Built:", output / "CreatorHub.exe")
+    print("Built:", output / "J-hub.exe")
 
 
 if __name__ == "__main__":

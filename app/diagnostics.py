@@ -474,7 +474,7 @@ def build_clipboard_report(note: str = "") -> str:
         else ""
     )
     lines: list[str] = [
-        "### CreatorHub 问题排查摘要",
+        "### J-hub 问题排查摘要",
         f"- **生成时间**: {summary['generated_at']} (运行 {env['uptime_seconds']}s)",
         f"- **版本/模式**: `{summary['app_version']}` · `{summary['run_mode']}` · 日志级别 `{get_runtime_log_level().upper()}`",
         f"- **系统环境**: {env['os']} {env['os_release']} ({env['arch']}) · Python {env['python']}",
@@ -533,7 +533,7 @@ def build_diagnostic_zip(note: str = "") -> bytes:
     log_dir = resolve_log_dir(app_runtime.cfg)
 
     readme_text = (
-        "CreatorHub 脱敏排障诊断包\n"
+        "J-hub 脱敏排障诊断包\n"
         "========================\n"
         "此压缩包专供向开发者反馈问题定位原因使用，导出时已自动剥离以下隐私数据：\n"
         "- 所有账号的 Cookie、storage_state、登录令牌、签名参数\n"

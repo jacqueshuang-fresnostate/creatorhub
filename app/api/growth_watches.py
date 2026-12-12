@@ -941,7 +941,7 @@ def export_growth_overview_xlsx(platform: str | None = None):
     from app.reporting import REPORT_MIME, build_growth_overview_report
     payload = build_growth_overview_report(watches=watches, items=items, alerts=alerts)
     pf_slug = pf or "all"
-    filename = f"creatorhub_growth_overview_{pf_slug}_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
+    filename = f"j-hub_growth_overview_{pf_slug}_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
     return StreamingResponse(
         iter([payload]),
         media_type=REPORT_MIME,
@@ -1749,7 +1749,7 @@ def export_growth_watch_xlsx(watch_id: int, days: int = 30):
         snapshots=snapshots,
         alerts=alerts,
     )
-    filename = f"creatorhub_growth_watch_{watch_id}_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
+    filename = f"j-hub_growth_watch_{watch_id}_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
     return StreamingResponse(
         iter([payload]),
         media_type=REPORT_MIME,
@@ -1828,7 +1828,7 @@ def export_work_trend_csv(watch_id: int, item_id: str, days: int = 90):
         ])
     raw_bytes = ("\ufeff" + buf.getvalue()).encode("utf-8")
     safe_id = "".join(ch for ch in item_id if ch.isalnum() or ch in ("-", "_"))[:40] or "work"
-    filename = f"creatorhub_trend_{safe_id}_{datetime.now():%Y%m%d_%H%M%S}.csv"
+    filename = f"j-hub_trend_{safe_id}_{datetime.now():%Y%m%d_%H%M%S}.csv"
     return StreamingResponse(
         iter([raw_bytes]),
         media_type="text/csv; charset=utf-8",

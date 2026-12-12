@@ -12,13 +12,14 @@ export const icons = {
   first: "chevrons-left", last: "chevrons-right", clock: "clock-3", hash: "hash",
   eye: "eye", "eye-off": "eye-off", card: "contact-round", "heart-up": "thumbs-up",
   folder: "folder-open", copy: "copy", external: "external-link", trash: "trash-2",
-  settings: "settings-2", overview: "panels-top-left", captions: "captions",
+  settings: "settings-2", overview: "layout-dashboard", captions: "captions",
   automation: "bot-message-square", library: "library", login: "log-in", qr: "qr-code",
   cookie: "key-round", fingerprint: "fingerprint", network: "network", globe: "globe",
   alert: "circle-alert", offline: "wifi-off", chevron: "chevron-down", edit: "square-pen",
   save: "save", sparkles: "sparkles", palette: "palette", scan: "scan-line", calendar: "calendar-days", link: "link",
   star: "star", grid: "layout-grid", layers: "layers", home: "house", upload: "upload", back: "arrow-left",
   megaphone: "megaphone", warn: "triangle-alert", pin: "pin", rocket: "rocket",
+  rail: "panel-left", users: "users-round", chart: "chart-no-axes-combined", files: "files",
   trending: "trending-up", pause: "pause", activity: "activity",
 };
 
@@ -31,6 +32,8 @@ export async function buildIcons() {
   const brandSvg = brandSource.match(/<svg\s([^>]+)>([\s\S]*?)<\/svg>/);
   if (!brandSvg) throw new Error("Missing original CreatorHub brand mark");
   const brand = `<symbol id="i-brand" ${brandSvg[1].replace(/\s*xmlns="[^"]+"/, "")}>${brandSvg[2].trim()}</symbol>`;
+  const mark = await readFile("frontend/j-hub.svg", "utf8");
+  await writeFile("app/web/j-hub.svg", mark);
   const symbols = await Promise.all(Object.entries(icons).map(async ([id, name]) => {
     const source = await readFile(`node_modules/lucide-static/icons/${name}.svg`, "utf8");
     const body = source.match(/<svg[\s\S]*?>([\s\S]*?)<\/svg>/)?.[1].trim().replace(/\s+/g, " ");

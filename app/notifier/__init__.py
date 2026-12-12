@@ -11,7 +11,7 @@
              "msg_type": "markdown|text"(可选), "at_all": false(可选),
              "at_mobiles": "13800000000,..."(可选)}
   bark:     {"key": "设备key", "server": "https://api.day.app"(可选),
-             "group": "CreatorHub"(可选), "level": "active|timeSensitive|passive|critical"(可选),
+             "group": "J-hub"(可选), "level": "active|timeSensitive|passive|critical"(可选),
              "sound": ""(可选), "icon": ""(可选), "url": ""(可选)}
   telegram: {"bot_token": "xxx", "chat_id": "xxx", "api_base": "https://api.telegram.org"(可选),
              "message_thread_id": ""(可选), "disable_notification": false(可选),
@@ -135,7 +135,7 @@ async def _send_feishu(
     if msg_type not in {"interactive", "text", "post"}:
         msg_type = "interactive"
     at_all = _as_bool(cfg.get("at_all"))
-    final_title = _ensure_keyword(keyword, title or "CreatorHub 通知", text)
+    final_title = _ensure_keyword(keyword, title or "J-hub 通知", text)
     link_url = _extract_url(url, text)
     event_label = EVENT_LABELS.get(event_type, "系统通知")
 
@@ -160,7 +160,7 @@ async def _send_feishu(
             paragraphs.append([{"tag": "text", "text": final_title}])
         if link_url and link_url not in (text or ""):
             paragraphs.append([{"tag": "a", "text": "打开链接", "href": link_url}])
-        paragraphs.append([{"tag": "text", "text": f"来源：CreatorHub · {event_label} · {_local_clock_str()}"}])
+        paragraphs.append([{"tag": "text", "text": f"来源：J-hub · {event_label} · {_local_clock_str()}"}])
         payload = {
             "msg_type": "post",
             "content": {
@@ -203,7 +203,7 @@ async def _send_feishu(
             "elements": [
                 {
                     "tag": "plain_text",
-                    "content": f"CreatorHub · {event_label} · {_local_clock_str()}",
+                    "content": f"J-hub · {event_label} · {_local_clock_str()}",
                 }
             ],
         })
@@ -259,9 +259,9 @@ async def _send_bark(
     if not key:
         return False, "缺少 bark key"
     server = (cfg.get("server") or "https://api.day.app").strip().rstrip("/")
-    group = (cfg.get("group") or "CreatorHub").strip()
+    group = (cfg.get("group") or "J-hub").strip()
     payload: dict[str, Any] = {
-        "title": title or "CreatorHub 通知",
+        "title": title or "J-hub 通知",
         "body": text or title or "通知",
         "group": group,
     }
@@ -336,7 +336,7 @@ async def _send_dingtalk(
         ).decode("utf-8")
         webhook = _append_query_params(webhook, {"timestamp": ts, "sign": sign})
 
-    final_title = _ensure_keyword(keyword, title or "CreatorHub 通知", text)
+    final_title = _ensure_keyword(keyword, title or "J-hub 通知", text)
     link_url = _extract_url(url, text)
     at_payload: dict[str, Any] = {"isAtAll": at_all}
     if at_mobiles:
@@ -404,7 +404,7 @@ async def _send_telegram(
     proxy = (cfg.get("proxy") or "").strip() or None
     link_url = _extract_url(url, text)
 
-    html_parts = [f"<b>{html.escape(title or 'CreatorHub 通知')}</b>"]
+    html_parts = [f"<b>{html.escape(title or 'J-hub 通知')}</b>"]
     if text:
         html_parts.append(html.escape(text))
     if link_url and link_url not in (text or ""):

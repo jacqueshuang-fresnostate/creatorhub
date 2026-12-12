@@ -28,6 +28,7 @@ import httpx
 
 from app.agent.privacy import redact
 from app.progress_hub import run_in_io_pool, run_in_media_pool
+from app.saas_policy import debit_ai
 from app.transcript.config import (
     detect_system_proxy_url,
     is_fake_ip_target,
@@ -481,7 +482,7 @@ async def _request_volcengine(
             "token": token,
             "cluster": cluster,
         },
-        "user": {"uid": "creatorhub_remix"},
+        "user": {"uid": "j-hub_remix"},
         "audio": {
             "voice_type": voice or "BV700_V2_streaming",
             "encoding": "mp3",
@@ -611,6 +612,7 @@ async def synthesize_scene_narration(
         **resolve_httpx_proxy_kwargs(proxy_mode=proxy_mode, proxy_url=proxy_url, target_url=base_url),
     }
 
+    await debit_ai()
     try:
         async with httpx.AsyncClient(**client_kwargs) as client:
             if provider == "minimax":
@@ -671,7 +673,7 @@ async def test_tts_connection(
             "ok": True,
             "detail": "当前处于免配音原声重制模式，无需调用 TTS 接口即可渲染成片",
         }
-    text = (sample_text or "你好，CreatorHub 视频二创配音通道已就绪，现在可以一键生成多平台高清成片。").strip()
+    text = (sample_text or "你好，J-hub 视频二创配音通道已就绪，现在可以一键生成多平台高清成片。").strip()
     t0 = time.monotonic()
     try:
         probe_rt = dict(tts_rt)

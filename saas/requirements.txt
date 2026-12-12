@@ -1,0 +1,2 @@
+# Gateway only. SQLAlchemy and cryptography are already installed by the workbench.
+PyMySQL[rsa]==1.2.4

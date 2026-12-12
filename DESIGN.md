@@ -1,15 +1,15 @@
-# CreatorHub UI 与动效设计规范（Apple HIG + Liquid Glass）
+# J-hub · 界面与交互规范
 
-本文档是 CreatorHub Web 工作台的视觉、材质、交互与动效唯一规范源。后续所有页面优化、组件新增与交互打磨均需遵循本规范，保证全站呈现一致的 **iOS / macOS Liquid Glass** 原生质感。
-
----
+J-hub 基于 [CreatorHub](https://github.com/3441293738/creatorhub)。工作台以内容层级和操作效率为主，统一明暗主题、折叠导航、移动抽屉、数据卡片和账号门户。
 
 ## 1. 技术栈与文件边界（必须遵守）
 
-CreatorHub 前端为 **零 CDN 原生模块化 CSS + Vanilla JS + React 19 + Radix UI + esbuild**：
+J-hub 前端为 **零 CDN 原生模块化 CSS + Vanilla JS + React 19 + Radix UI + esbuild**：
 
 - **可编辑源码**：
-  - `app/web/appearance.css`：浅色/深色与 11 平台主题色 Semantic Tokens、玻璃材质变量。
+  - `app/web/appearance.css`：浅色/深色与 11 平台主题色 Semantic Tokens。
+  - `app/web/studio.css`：最终的工作台布局、组件层级和自适应概览。
+  - `saas/pages.py` 渲染会员门户。`saas/portal.css` 和 `portal.js` 管理公共页面、明暗主题与轮播，`forms.css` 和 `forms.js` 管理表单反馈，`console.css` 管理会员及运营后台。关闭 JS 后可使用原生表单。`app/web/member-session.js` 只由会员模式加载，用于防止切换身份后的旧页面误写。
   - `app/web/workbench.css`：工作台核心视觉、组件样式、动效曲线与各面板精修。
   - `frontend/styles/base.css`：基础壳层与矩阵模块基础样式（由 `build.mjs` 内联进 `app/web/index.html`）。
   - `frontend/agent.css` / `frontend/agent*.jsx`：全局 AI 助手浮窗样式与逻辑。
@@ -21,43 +21,23 @@ CreatorHub 前端为 **零 CDN 原生模块化 CSS + Vanilla JS + React 19 + Rad
 
 ---
 
-## 2. 核心设计原则（保留多平台品牌色 + iOS 质感）
+## 2. 视觉层级
 
-### 2.1 色彩与多平台品牌隔离
-- **保留多平台品牌主色**：抖音红、小红书暖红、快手橙、视频号绿、B 站蓝等均通过 `appearance.css` 的 `--acc` / `--acc-solid` / `--acc-soft` / `--acc-ring` / `--brand` 驱动，**严禁硬编码 Apple 蓝覆盖平台色**。
-- **中性背景承载内容**：
-  - 浅色画布：`#f5f5f7`（`--bg`）衬托 `#ffffff`（`--surface` / `--surface-card`）。
-  - 深色画布：深邃暗底（`#090b10`）衬托克制提亮的卡片表面，**靠表面亮度阶梯 + 顶部 1px 镜面高光（`--glass-rim` / `--glass-specular`）分层，而非高对比灰边框**。
-- **降噪边框规范（去“框套框”）**：
-  - 主容器与子卡片边框使用低对比半透明细线：
-    - 浅色：`color-mix(in srgb, var(--line) 46%, transparent)`
-    - 深色：`rgba(255, 255, 255, .075)`（悬停 `color-mix(in srgb, var(--acc) 32%, rgba(255, 255, 255, .12))`）
-  - 内嵌子区使用柔和填充层：浅色 `rgba(118, 118, 128, .055)`，深色 `rgba(255, 255, 255, .038)`。
+- 主操作使用品牌蓝 `#2856e9`，主要文字与汇总栏使用深海蓝 `#11213c`，成功状态使用薄荷色。单个平台的选中态、主要操作继续使用 `--acc` 系列。告警必须同时包含图标或文字，不能只依赖颜色。
+- 工作台浅色画布 `#edf2f8`、白色内容面，深色画布与内容面使用 `appearance.css` 中的 `--bg` / `--surface`。通过留白和表面明度区分层次，不使用整页玻璃模糊。工作台主卡片半径 14px、控件 9px。
+- 使用系统字体。主标题 26px，正文 13–14px，明细 12px，数字使用 `tabular-nums`。4 列指标在窄容器切为 2 列；图表和快捷操作在容器宽度不足时上下排列。
+- 桌面侧栏 220px，可折叠至 72px，图标保留可访问名称。860px 及以下使用抽屉，640px 及以下平台栏换到第二行。搜索、主题和任务菜单不得遮蔽当前平台。
+- 区分加载中、错误和真正的空数据。首次接入显示引导；切换平台不展示上个范围的数据。图表支持键盘访问、图例开关与逐日明细。演示数据只能来自静态预览，截图禁止使用真实客户数据。
+- 保留原项目来源链接与本地数据兼容键。会员、管理员和工作台共用一个站点，角色与后端分配只能由服务端会话确定，登录凭据不得写入前端存储。
 
-### 2.2 排版与数字节奏
-- **系统字体栈**：`-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif`。
-- **标题收紧字距**：大标题/KPI 数值使用 `letter-spacing: -.02em ~ -.03em`，增强 Apple 排版紧致感。
-- **强制等宽数字**：所有 KPI、粉丝数、任务计数、徽章数字、时间戳必须设置 `font-variant-numeric: tabular-nums`。
-- **字号下限**：正文 `13–14px`，辅助说明不低于 `11.5–12px`；移动端表单输入框 `font-size: 16px` 防 iOS Safari 自动缩放。
+### 会员门户：表单与封面并排
 
-### 2.3 Liquid Glass 材质与层级规范
-- **仅对悬浮/导航/浮窗使用真玻璃模糊**（不要给每个普通表格行或子卡片乱加 `backdrop-filter` 拖慢渲染）：
-  - 顶栏、侧栏、命令面板、下拉菜单、AI 助手浮窗、Toast、悬浮操作条：`backdrop-filter: blur(20px~30px) saturate(180%~195%)` + `border: 1px solid var(--glass-border)` + `inset 0 1px 0 var(--glass-rim)` 顶部镜面高光。
-- **连续大圆角体系**：
-  - 浮窗/大模态框：`22px–26px`
-  - 页面主卡片 / Bento KPI 卡：`20px–22px`
-  - 子卡片 / Inset Grouped 容器：`16px`
-  - 工具按钮 / 胶囊徽章 / 搜索胶囊：`999px`（胶囊）或 `10px–12px`（表单控件）。
+`design-taste-frontend` 方向 **The split stage**，种子 `207096784`，保留品牌字体、颜色，未重抽。创作者的一次海岛取景成为四幅可切换封面；同一张图延续到工作台的首次添加账号引导。示例：[会员登录](assets/screenshots/saas-login.jpg)、[会员中心](assets/screenshots/saas-member.png)、[管理后台](assets/screenshots/saas-console.png)。后两张为隔离环境的演示账号和模拟收款配置，不会写入正式安装。
 
-### 2.4 原生结构模式（反“后台模板味”）
-- **Inset Grouped 分组列表**：多个同类操作入口、排期条目、历史记录、设置开关组，统一收进**一个连续圆角容器**，行间用 `0.5px–1px` **缩进细线**（`::after`，与文字左对齐而非贯通全宽）分隔，避免每行独立套边框盒子。
-- **iOS 风格搜索与表单控件**：
-  - 搜索框优先采用柔和微填充底 + 极淡描边（避免厚黑边框 `--control-line`），聚焦时过渡到 `--surface` + `0 0 0 3px var(--acc-ring)` 柔和光环。
-  - 开关控件统一为 `44×26px` 胶囊滑块 + 弹簧滑珠；单选/视图切换统一为 Segmented Control 胶囊槽 + FLIP 滑动白/玻璃指示块。
-- **禁止装饰性硬彩条**：KPI 卡与主卡片不加顶部 2px 彩色硬边条（如旧版 `.stat::after`），改用柔和色底 Squircle 图标 + 镜面高光。
-- **悬浮窗空间礼仪**：桌面端浮窗（如 `#agent-dialog`）顶部与吸顶顶栏（`--header-h`）保持清晰间距，不压住顶部导航；首屏核心操作（如空态快捷建议胶囊）必须在常见桌面高度（≥ 768px）下无需滚动直接可见。
-
----
+- 桌面左侧为账号表单或方案对照表，右侧插画铺满独立画框。标题与表单共享左边线。品牌、身份入口和明暗切换集中于顶部。登录后的页面使用紧凑页头，直接展示用量、订单或会员列表。
+- 桌面用画面内四个缩略图切换，手机用四个可点选的位置标记，也可以左右滑动。图像说明用于屏幕阅读器。方向键、Home 和 End 可以选图，自动播放默认每 7.5 秒切换。手动选图或聚焦表单会暂停，系统开启减少动效时默认静止。
+- 760px 及以下使用单独裁切的横版图片，输入项较多的表单使用较矮的画框。先加载当前封面和轻量预览，下一张图片解码完成后再切换。错误响应保留已填写的公开账号信息，密码、邀请码与验证码需重新输入。
+- [四幅本地 WebP](app/web/covers/) 使用 OpenAI 图像生成工具创作并以 `cwebp -q 86` 压缩。提示词要点：竖版 4:5 海岛旅行版画，深蓝海面、薄荷色浅滩、橙色点缀、无文字。`coast` 海风取景（白帽与橙色背包的摄影师）、`train` 沿海列车、`lane` 小巷午后、`light` 灯塔入夜。不是实拍、用户作品或外部图库照片。登录、方案、邀请和管理入口各用不同起始画面，不加载第三方素材。
 
 ## 3. 动效与交互物理规范（借鉴 WWDC Fluid Interfaces / emilkowalski apple-design）
 
@@ -78,20 +58,8 @@ CreatorHub 前端为 **零 CDN 原生模块化 CSS + Vanilla JS + React 19 + Rad
 
 ---
 
-## 4. 全站推广进度与待办清单
+## 4. 验收
 
-### 已完成（全站统一 Apple HIG + Liquid Glass）
-- [x] `frontend/ui/motion.js` & `app/web/workbench.css`：弹簧曲线 Token（`--spring-sheet` / `--spring-pop`）、FLIP 滑块（`.theme-switch` / `.pswitch` / `.tabbar` / `.wb-tablist` / `.mx-view-seg` / `#uimodal .fp-segment` / `.pxp-modes` / `.mx-studio-tabs` / `.rx-*` 分段控件）、顶部 Toast 物理方向修正。
-- [x] `[data-panel="overview"]`（矩阵指挥概览 + 经典回退概览）：深色去重框、Bento KPI 卡、Inset Grouped 排期与快捷操作列表、封面图悬停缓放大、圆顶柱状图生长动效与「作品 / 评论」色点图例。
-- [x] `frontend/agent.jsx` & `frontend/agent.css`：AI 助手浮窗双向弹簧开合（不丢草稿与流式输出）、顶栏安全留白、首屏快捷胶囊免滚动可见、历史对话 Inset Grouped 列表与左对齐、全平台视角 `对话选项` 摘要修正。
-- [x] 全局微修与基础控件（`app/web/appearance.css` / `app/web/workbench.css`）：`#busy-spinner` 灵动岛毛玻璃下移至顶栏下方；全站输入框/搜索框（`.wb-search-field` / `.mx-search-box`）iOS 轻填充与聚焦光环；`.switch-row` 与 `.ui-toggle` 统一 44×26px 胶囊开关；全站按钮圆角与弹簧按压。
-- [x] 全站抽屉、弹窗与浮层：`.wb-sheet` 右侧抽屉、`#uimodal` / `#repost` / `#douyin-cli-auth-modal` 编辑弹窗、`.wb-announcement` 公告中心、`.activity-drawer` 活动任务中心、`.pswitch-popover` 折叠平台弹层、`.command-dialog` 命令面板、`.tip` 与 `#backtop` 统一升级为 Liquid Glass 顶底栏/浮层与弹簧进出场。
-- [x] 核心业务页面全站拉齐：
-  - **账号矩阵（`accounts`）**：分组容器去重框、账号卡片悬停/选中弹簧微动效、健康筛选胶囊、吸顶毛玻璃批量操作条；
-  - **汇总预览库（`media-hub`）与灯箱（`#preview` / `.mx-studio-dialog`）**：Apple Photos 封面缓放大、毛玻璃角标、灯箱与媒体工作台展开/切换手感；
-  - **矩阵数据与私信（`hub` / `dm`）**、**发布与群发（`publish`）**、**任务队列与风控（`queue` / `risk-control`）**、**系统设置（`settings`）**、**通知渠道（`notifications`，补齐全平台视角添加入口与 Webhook 分区）**、**链接下载与实时进度卡（`share-download`）**；
-  - **视频二创工坊（`remix-studio`）**：顶栏、项目画廊卡片（缓放大 + 毛玻璃角标）、配方/分镜/对比/素材选择等卡片低噪边框，以及分段控件 FLIP 滑动指示块；
-  - **桌面端壳层（`frontend/desktop/style.css`）**：同步 `--spring-sheet` / `--spring-pop` 曲线 Token 与 `prefers-reduced-transparency` 无障碍兜底。
+重新构建前端与桌面资源。运行 `python -m preview.capture_screenshots` 检查 12 个隔离演示场景。另查空数据库、移动抽屉、窄屏、导航折叠、键盘焦点、深色模式、减少动态效果，以及 SaaS 登录与管理页面。
 
-### 后续收尾（按需执行）
-- 如需同步更新对外文档截图，按 `frontend/README.md` 运行 `npm run build:ui` 与 `python -m preview.capture_screenshots`。
+登录、邀请注册和套餐页在 Chrome 1440、768、390px 复核，并在 320×568 短屏检查登录按钮。移动端还需实测横滑、表单内暂停和系统减少动态效果。会员与运营后台截图使用隔离环境的示例数据。

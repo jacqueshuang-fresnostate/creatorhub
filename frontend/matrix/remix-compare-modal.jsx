@@ -341,6 +341,8 @@ export function RemixWipeCanvas({
   origFit = "contain",
 }) {
   const effectiveSplit = ctrl.effectiveSplit;
+  const hasOriginal = carouselUrl && !remixSrc ? (origPoster || origSrc) : origSrc;
+  const hasRemix = remixSrc || carouselUrl;
 
   return (
     <div
@@ -404,12 +406,14 @@ export function RemixWipeCanvas({
       {/* Corner Badges */}
       <span
         className={`rx-compare-tag is-orig ${effectiveSplit < 14 ? "is-dim" : ""}`}
+        data-glasswork={hasOriginal ? "" : undefined}
         aria-hidden="true"
       >
         原片{ctrl.audioSide === "orig" ? " · 🔊" : ""}
       </span>
       <span
         className={`rx-compare-tag is-remix ${effectiveSplit > 86 ? "is-dim" : ""}`}
+        data-glasswork={hasRemix ? "" : undefined}
         aria-hidden="true"
       >
         {remixLabel}{ctrl.audioSide === "remix" ? " · 🔊" : ""}
@@ -425,7 +429,7 @@ export function RemixWipeCanvas({
         }}
         title="左右拖动对比画面细节，双击居中归位"
       >
-        <span className="rx-compare-handle" aria-hidden="true">
+        <span className="rx-compare-handle" data-glasswork={hasOriginal || hasRemix ? "" : undefined} aria-hidden="true">
           <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
             <polyline points="7 5 3 10 7 15" />
             <polyline points="13 5 17 10 13 15" />
@@ -703,7 +707,7 @@ export function RemixCompareModal({
                     <div className="rx-carousel-viewer">
                       <img src={activeCarouselUrl} alt={remixLabel} />
                       {carouselUrls.length > 1 && (
-                        <div className="rx-carousel-nav">
+                        <div className="rx-carousel-nav" data-glasswork="">
                           <button type="button" className="ghost sm" disabled={carouselIdx <= 0} onClick={() => setCarouselIdx(i => Math.max(0, i - 1))}>
                             <Icon name="prev" />
                           </button>

@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import os
+import re
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app import runtime as app_runtime
@@ -13,14 +14,21 @@ router = APIRouter()
 
 # ─────────── 前端 ───────────
 @router.get("/", response_class=HTMLResponse)
-async def index():
+async def index(request: Request):
     html = (app_runtime.WEB_DIR / "index.html").read_text(encoding="utf-8")
+    if os.environ.get("JHUB_WORKSPACE"):
+        view = request.headers.get("x-jhub-view", "")
+        if re.fullmatch(r"[a-f0-9]{24}", view):
+            html = html.replace("<head>", f'<head><script src="/static/member-session.js" data-view="{view}"></script>', 1)
+        html = html.replace('<!-- workspace-account -->',
+                            '<a class="workspace-account" href="/member" title="会员中心、订单与账号安全">'
+                            '<svg aria-hidden="true"><use href="#i-user"/></svg>会员中心</a>')
     if os.environ.get("CREATORHUB_DESKTOP") == "1":
         html = html.replace('data-guide-base="https://3441293738.github.io/creatorhub/guide/"',
                             'data-guide-base="/guide/"')
     # Version all local UI assets, including pre-paint appearance boot and CSS.
     try:
-        for asset in ("app.js", "submissions.js", "appearance.js", "appearance.css", "workspace-ui.js", "workbench.js", "workbench.css", "agent.css"):
+        for asset in ("app.js", "submissions.js", "appearance.js", "appearance.css", "j-hub.svg", "engine-settings.js", "workspace-ui.js", "member-session.js", "workbench.js", "workbench.css", "agent.css", "studio.css"):
             ver = int((app_runtime.WEB_DIR / asset).stat().st_mtime)
             html = html.replace(f"/static/{asset}", f"/static/{asset}?v={ver}")
     except Exception:

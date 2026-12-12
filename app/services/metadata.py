@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app import runtime as app_runtime
+from app.config import Config
 from app.db import get_session
 from app.engine.share_downloader import clean_platform_share_target
 from app.models import CommentTask, CommentWatch, MonitorTarget
@@ -28,7 +29,7 @@ async def auto_start_persisted_channels_proxy(
     target_cfg: Config,
     proxy_mgr: ChannelsProxyManager,
 ) -> dict[str, Any]:
-    """在 CreatorHub 启动时静默恢复上次开启的内置视频号代理（仅在根证书已受信任时启用系统代理）。"""
+    """在 J-hub 启动时静默恢复上次开启的内置视频号代理（仅在根证书已受信任时启用系统代理）。"""
     if not bool(getattr(target_cfg.engine, "channels_proxy_enabled", False)):
         return {"started": False, "reason": "disabled"}
     if proxy_mgr.running:
@@ -280,7 +281,7 @@ def _report_window(stmt, model, start: datetime | None, end: datetime | None):
 def _report_download(payload: bytes, prefix: str):
     from app.reporting import REPORT_MIME
 
-    filename = f"creatorhub_{prefix}_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
+    filename = f"j-hub_{prefix}_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
     return StreamingResponse(
         iter([payload]),
         media_type=REPORT_MIME,

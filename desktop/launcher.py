@@ -402,7 +402,7 @@ def update_health_check() -> int:
             assert httpx and socksio and Path(certifi.where()).is_file() and build_ssl_context().cert_store_stats().get("x509_ca", 0) > 0
             assert yt_dlp and yt_dlp_ejs_solver.core() and yt_dlp_ejs_solver.lib()
             assert render_brand_icon(32).size == (32, 32)
-            for web_asset in ("index.html", "app.js", "appearance.js", "appearance.css", "engine-settings.js", "workbench.js", "workbench.css", "agent.css"):
+            for web_asset in ("index.html", "app.js", "appearance.js", "appearance.css", "engine-settings.js", "workbench.js", "workbench.css", "agent.css", "studio.css", "j-hub.svg", "workspace-ui.js", "submissions.js"):
                 assert (WEB_DIR / web_asset).is_file(), web_asset
             assert (channels_js / "finder_proxy_bridge.js").is_file()
             assert (channels_js / "finder_native_protocol.js").is_file()
@@ -454,7 +454,7 @@ def recover_interrupted_update(home):
     if not journal or journal.get("phase") in {"committed", "rolled_back"}:
         return False
     from desktop.update_helper import clean_environment
-    helper = home / "runtime/updates" / journal["attempt"] / "CreatorHubUpdater.exe"
+    helper = home / "runtime/updates" / journal["attempt"] / "J-hubUpdater.exe"
     ready = home / "runtime/update-recovery-ready.json"
     ready.unlink(missing_ok=True)
     (home / "runtime/update-recovery-cancel").unlink(missing_ok=True)
@@ -618,7 +618,7 @@ class Launcher:
                 import pystray
                 from desktop.ui import brand_image
                 icon = brand_image()
-                self.tray = pystray.Icon("CreatorHub", icon, "CreatorHub 正在本地运行", menu=pystray.Menu(
+                self.tray = pystray.Icon("J-hub", icon, "J-hub 正在本地运行", menu=pystray.Menu(
                     pystray.MenuItem("打开管理器", lambda: self.events.put(("show", None)), default=True),
                     pystray.MenuItem("停止并退出", lambda: self.events.put(("exit", None)))))
                 self.tray.run_detached()
@@ -630,7 +630,7 @@ class Launcher:
         from tkinter import filedialog, messagebox
         import platform
         from app.logging_setup import read_log_tail
-        path = filedialog.asksaveasfilename(title="导出脱敏诊断摘要", defaultextension=".json", initialfile="creatorhub-diagnostics.json")
+        path = filedialog.asksaveasfilename(title="导出脱敏诊断摘要", defaultextension=".json", initialfile="j-hub-diagnostics.json")
         if path:
             logs_dir = self.home / "logs"
             data = {
@@ -716,7 +716,7 @@ def main() -> int:
                         install_browser=not args.skip_browser_install)
     except Exception as exc:
         from tkinter import messagebox
-        messagebox.showerror("CreatorHub 启动提示", str(exc))
+        messagebox.showerror("J-hub 启动提示", str(exc))
         return 1
     return 0
 

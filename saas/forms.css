@@ -1,0 +1,112 @@
+/* Native fields keep keyboard navigation, autofill and the system picker on touch. */
+input,select {
+  caret-color:var(--link); accent-color:var(--accent);
+  box-shadow:inset 0 2px 3px #142e6707,0 1px 0 var(--glint);
+}
+input:hover,select:hover { border-color:color-mix(in srgb,var(--edge),var(--focus) 36%); }
+input:focus,select:focus {
+  background:var(--paper); border-color:var(--focus);
+  box-shadow:0 0 0 4px var(--ring),inset 0 0 0 .5px var(--focus);
+  outline:2px solid transparent; outline-offset:2px;
+}
+input[aria-invalid=true],input:user-invalid {
+  border-color:var(--error); --focus:var(--error);
+  --ring:color-mix(in srgb,var(--error) 15%,transparent);
+}
+input:disabled,input[readonly],select:disabled {
+  color:var(--secondary); background:var(--subtle); border-color:var(--line);
+}
+input:disabled,select:disabled,button:disabled { cursor:not-allowed; }
+input[type=number] { font-variant-numeric:tabular-nums; }
+input[autocomplete=one-time-code]:not(:placeholder-shown) { letter-spacing:.12em; }
+.field:focus-within,.auth-secret-input:focus-within .secret-toggle { color:var(--link); }
+.auth-secret-input:has(input[aria-invalid=true]) .secret-toggle { color:var(--error); }
+label:has(> select) { position:relative; }
+label:has(> select)::after {
+  content:""; pointer-events:none; position:absolute; bottom:23px; right:19px;
+  width:7px; height:7px; border:solid var(--secondary); border-width:0 2px 2px 0;
+  transform:rotate(45deg); border-radius:1px;
+}
+label:has(> select:open)::after { transform:rotate(225deg); bottom:18px; border-color:var(--link); }
+select {
+  appearance:none; cursor:pointer; padding-right:42px; text-overflow:ellipsis;
+}
+select option { color:var(--ink); background:var(--paper); }
+@supports (appearance:base-select) {
+  @media (pointer:fine) {
+    select,select::picker(select) { appearance:base-select; }
+    select::picker-icon { display:none; }
+    select::picker(select) {
+      padding:5px; border:1px solid var(--edge); border-radius:14px; margin-block:5px;
+      background:var(--paper); color:var(--ink); box-shadow:0 10px 34px #091e4f26,inset 0 1px 0 var(--glint);
+      max-height:min(320px,50svh); overflow:auto;
+    }
+    /* A native picker lives in the top layer. It has no DOM box for an SVG lens. */
+    @media (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
+      select::picker(select) {
+        background:color-mix(in srgb,var(--paper) 88%,transparent);
+        corner-shape:round;
+        backdrop-filter:blur(var(--gw-blur,16px)) saturate(1.25) var(--glass-lens,);
+      }
+    }
+    select option {
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+      border-radius:9px; min-height:40px; padding:7px 12px; cursor:pointer;
+      background:transparent; overflow-wrap:anywhere;
+    }
+    select option::checkmark { order:1; }
+    select option:hover,select option:focus-visible { background:var(--subtle); }
+    select option:checked { background:var(--tint); color:var(--link); font-weight:600; }
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  input,select { transition:box-shadow .16s,border-color .16s,background-color .16s; }
+}
+@media (forced-colors:active) {
+  input:focus,select:focus { outline-color:Highlight; }
+  label:has(> select)::after { border-color:ButtonText; }
+}
+
+.auth-secret { min-width:0; }
+.auth-label { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:8px; }
+.auth-label small { color:var(--secondary); font-weight:400; }
+.auth-secret-input { position:relative; display:flex; align-items:center; }
+.auth-secret-input:has(.secret-toggle:not([hidden])) input { padding-right:56px; }
+.secret-toggle {
+  position:absolute; right:5px; width:var(--tap); min-height:var(--tap); padding:0;
+  background:transparent; color:var(--secondary);
+}
+.secret-toggle:hover { background:var(--subtle); color:var(--ink); }
+.secret-toggle .hide,.secret-toggle.is-shown .eye { display:none; }
+.secret-toggle.is-shown .hide { display:block; }
+#password-match { display:block; margin-top:6px; color:var(--error); }
+#password-match:empty { margin:0; }
+.auth-form .form-error,.sign-in .form-error,.entry p.form-error {
+  margin:0; padding:12px 16px; border-radius:12px; background:var(--subtle);
+  color:var(--error); text-align:start; font-size:var(--small);
+}
+.entry h1 + .form-error { margin:14px 0 24px; }
+.form-error:focus-visible { outline:2px solid var(--error); outline-offset:2px; }
+.mail-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 16px; margin-top:10px; }
+.mail-actions a,.mail-actions .resend {
+  display:inline-flex; align-items:center; font-size:var(--small); font-weight:550;
+  min-height:var(--tap); color:var(--link);
+}
+.entry .mail-actions form > button.resend,.mail-actions .resend { background:transparent; min-height:var(--tap); padding:0; }
+.mail-actions .resend:hover { text-decoration:underline; }
+.mail-actions .resend:disabled { color:var(--secondary); cursor:default; filter:none; text-decoration:none; }
+.account-settings { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); align-items:start; gap:24px; margin-top:24px; }
+.account-settings section,.account-bind {
+  min-width:0; padding:clamp(20px,3vw,36px); border-radius:var(--radius); background:var(--paper); overflow-wrap:anywhere;
+}
+.account-settings h2 { font-size:22px; }
+.account-settings dl { margin:24px 0 0; display:grid; gap:18px; }
+.account-settings dt { font-size:var(--small); color:var(--secondary); }
+.account-settings dd { margin:2px 0 0; }
+.account-settings .auth-form { margin-top:22px; }
+.account-bind { width:min(100%,560px); }
+.account-bind .help { margin:16px 0 0; }
+@media(max-width:760px) {
+  .account-settings { grid-template-columns:minmax(0,1fr); gap:14px; margin-top:18px; }
+  .account-settings dl { margin-top:14px; gap:12px; }
+}

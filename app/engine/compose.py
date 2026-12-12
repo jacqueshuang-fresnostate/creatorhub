@@ -11,6 +11,7 @@ import httpx
 from app.agent.config import ConnectionSettings, inference_url
 from app.agent.streaming import NativeStream, SSEDecoder, StreamError
 from app.ai_copywriting import OVERSEAS_PLATFORMS, PLATFORM_LABELS
+from app.saas_policy import debit_ai
 
 # {a|b|c} 形式的同义替换(spintax),不支持嵌套
 _SPINTAX = re.compile(r"\{([^{}|]+(?:\|[^{}|]+)+)\}")
@@ -355,6 +356,7 @@ async def generate(ctx: dict[str, Any], ai: dict[str, Any]) -> str:
         if temperature is not None:
             body["temperature"] = temperature
 
+    await debit_ai()
     try:
         async with httpx.AsyncClient(**_client_kwargs(ai)) as cli:
             r = await cli.post(url, json=body, headers=headers)

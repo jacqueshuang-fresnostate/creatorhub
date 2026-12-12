@@ -4,6 +4,25 @@
   const byId = id => document.getElementById(id);
   const sidebar = byId("main-sidebar"), toggle = byId("nav-toggle");
   const mobile = window.matchMedia("(max-width: 860px)");
+  const rail = byId("rail-toggle");
+  function setRail(collapsed) {
+    document.body.classList.toggle("rail-mode", collapsed);
+    rail.setAttribute("aria-expanded", String(!collapsed));
+    rail.title = collapsed ? "展开导航" : "收起导航";
+    rail.setAttribute("aria-label", rail.title);
+    for (const item of sidebar.querySelectorAll(".navitem")) {
+      if (collapsed && !mobile.matches) item.title = item.querySelector(".nav-label").textContent;
+      else item.removeAttribute("title");
+    }
+  }
+  try { setRail(localStorage.getItem("j-hub:rail") === "1"); } catch { setRail(false); }
+  rail.addEventListener("click", () => {
+    const collapsed = !document.body.classList.contains("rail-mode");
+    setRail(collapsed);
+    try { localStorage.setItem("j-hub:rail", collapsed ? "1" : "0"); } catch {}
+  });
+  mobile.addEventListener("change", () => setRail(document.body.classList.contains("rail-mode")));
+  if (/Mac|iPad|iPhone/.test(navigator.platform)) byId("command-trigger").querySelector("kbd").textContent = "⌘ K";
   let drawerOpen = false;
   const inertBefore = new Map();
   function closeDrawer(restore = true) {

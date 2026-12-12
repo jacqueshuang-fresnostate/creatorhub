@@ -96,7 +96,7 @@ def health_check(app, environment):
         env = {**environment, "CREATORHUB_DESKTOP_HOME": temp,
                "CREATORHUB_CONFIG_PATH": str(Path(temp) / "absent.yaml")}
         with (Path(temp) / "health.log").open("wb") as log:
-            subprocess.run([str(app / "CreatorHub.exe"), "--update-health-check"],
+            subprocess.run([str(app / "J-hub.exe"), "--update-health-check"],
                            cwd=temp, env=env, stdout=log, stderr=log,
                            check=True, timeout=90,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -150,7 +150,7 @@ def update_display_version(data):
     if os.name != "nt":
         return
     import winreg
-    name = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{93FD4B37-6436-4CE0-8249-BC487CC5A062}_is1"
+    name = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{B8A06C65-5286-4775-8D94-666719FFDF56}_is1"
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, name, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
             location, _ = winreg.QueryValueEx(key, "InstallLocation")

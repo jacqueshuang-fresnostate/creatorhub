@@ -1,11 +1,9 @@
-/* CreatorHub Documentation Guide — Three-Tier Liquid Glass Material System */
+/* J-hub · Documentation guide */
 :root {
   color-scheme: light dark;
   /* Layer 1: Quiet neutral canvas with subtle ambient atmosphere */
-  --bg: #f4f5f8;
-  --ambient-glow:
-    radial-gradient(840px circle at 12% -6%, rgba(217, 36, 78, 0.055), transparent 62%),
-    radial-gradient(720px circle at 88% 2%, rgba(13, 148, 136, 0.045), transparent 58%);
+  --bg: #f5f7fb;
+  --ambient-glow:none;
 
   /* Layer 2: Solid content surfaces for cards, tables, callouts & accordions */
   --paper: #ffffff;
@@ -28,13 +26,13 @@
   --sh-pill: 0 1px 3px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
 
   /* Typography & semantic accents (WCAG AA >= 4.5:1) */
-  --ink: #14161c;
-  --muted: #525866;
+  --ink: #17223a;
+  --muted: #5d6b83;
   --faint: #6c7383;
-  --accent: #d9244e;
-  --accent-hover: #bf1b41;
-  --accent-soft: rgba(217, 36, 78, 0.09);
-  --accent-rim: rgba(217, 36, 78, 0.22);
+  --accent: #3859ed;
+  --accent-hover: #304fce;
+  --accent-soft: rgba(56, 89, 237, 0.09);
+  --accent-rim: rgba(56, 89, 237, 0.22);
   --teal: #0d9488;
   --teal-soft: rgba(13, 148, 136, 0.10);
   --ok: #0d8a4e;
@@ -49,13 +47,11 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0d0e12;
-    --ambient-glow:
-      radial-gradient(840px circle at 12% -6%, rgba(244, 63, 94, 0.075), transparent 62%),
-      radial-gradient(720px circle at 88% 2%, rgba(45, 212, 191, 0.05), transparent 58%);
-    --paper: #161820;
-    --surface-2: #1b1e28;
-    --soft: #1f2330;
+    --bg: #0e1421;
+    --ambient-glow:none;
+    --paper: #171f2e;
+    --surface-2: #1e283a;
+    --soft: #283449;
     --line: rgba(255, 255, 255, 0.095);
     --line-soft: rgba(255, 255, 255, 0.065);
     --sh-card: 0 1px 2px rgba(0, 0, 0, 0.34), 0 10px 28px -8px rgba(0, 0, 0, 0.44);
@@ -71,10 +67,10 @@
     --ink: #f1f3f8;
     --muted: #9ba3b4;
     --faint: #788093;
-    --accent: #f43f5e;
-    --accent-hover: #fb5673;
-    --accent-soft: rgba(244, 63, 94, 0.15);
-    --accent-rim: rgba(244, 63, 94, 0.30);
+    --accent: #88a5ff;
+    --accent-hover: #a4bcff;
+    --accent-soft: rgba(134, 164, 255, 0.15);
+    --accent-rim: rgba(134, 164, 255, 0.30);
     --teal: #2dd4bf;
     --teal-soft: rgba(45, 212, 191, 0.14);
     --ok: #34d399;
@@ -89,13 +85,11 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #0d0e12;
-  --ambient-glow:
-    radial-gradient(840px circle at 12% -6%, rgba(244, 63, 94, 0.075), transparent 62%),
-    radial-gradient(720px circle at 88% 2%, rgba(45, 212, 191, 0.05), transparent 58%);
-  --paper: #161820;
-  --surface-2: #1b1e28;
-  --soft: #1f2330;
+  --bg: #0e1421;
+  --ambient-glow:none;
+  --paper: #171f2e;
+  --surface-2: #1e283a;
+  --soft: #283449;
   --line: rgba(255, 255, 255, 0.095);
   --line-soft: rgba(255, 255, 255, 0.065);
   --sh-card: 0 1px 2px rgba(0, 0, 0, 0.34), 0 10px 28px -8px rgba(0, 0, 0, 0.44);
@@ -111,10 +105,10 @@
   --ink: #f1f3f8;
   --muted: #9ba3b4;
   --faint: #788093;
-  --accent: #f43f5e;
-  --accent-hover: #fb5673;
-  --accent-soft: rgba(244, 63, 94, 0.15);
-  --accent-rim: rgba(244, 63, 94, 0.30);
+  --accent: #88a5ff;
+  --accent-hover: #a4bcff;
+  --accent-soft: rgba(134, 164, 255, 0.15);
+  --accent-rim: rgba(134, 164, 255, 0.30);
   --teal: #2dd4bf;
   --teal-soft: rgba(45, 212, 191, 0.14);
   --ok: #34d399;
@@ -173,6 +167,12 @@ a:focus-visible, summary:focus-visible {
 }
 
 /* Layer 3: Sticky Liquid Glass Topbar */
+.topbar[data-glasswork] {
+  --gw-light-floor: .62;
+  --gw-dark-floor: .71;
+  --ink: var(--gw-ink);
+  --muted: var(--gw-ink-muted);
+}
 .topbar {
   position: sticky;
   top: 0;
@@ -202,18 +202,16 @@ a:focus-visible, summary:focus-visible {
 }
 .brand::before {
   content: "";
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--accent);
-  box-shadow: -3px 0 0 var(--teal), 0 0 0 4px var(--accent-soft);
+  width: 32px;
+  height: 32px;
+  background: url("j-hub.svg") center / contain no-repeat;
 }
 .brand span {
   font-weight: 560;
   font-size: 13px;
   margin-left: 2px;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--glass-well-bg);
   border: 1px solid var(--line-soft);
   color: var(--muted);
@@ -223,7 +221,7 @@ a:focus-visible, summary:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--glass-well-bg);
   border: 1px solid var(--glass-rim);
   box-shadow: var(--glass-specular);
@@ -231,7 +229,7 @@ a:focus-visible, summary:focus-visible {
 }
 .topbar nav a {
   padding: 5px 13px;
-  border-radius: 999px;
+  border-radius: 8px;
   text-decoration: none;
   font-weight: 600;
   color: var(--muted);
@@ -291,7 +289,7 @@ a:focus-visible, summary:focus-visible {
   font-weight: 540;
   border: 1px solid transparent;
 }
-.toc a:hover {
+.toc a:hover, .toc a:focus-visible {
   color: var(--ink);
   background: var(--glass-pill-bg);
   border-color: var(--glass-rim);
@@ -307,8 +305,8 @@ main {
   gap: 22px;
 }
 section {
-  padding: 32px 36px;
-  border-radius: 20px;
+  padding: 30px 34px;
+  border-radius: 15px;
   background: var(--paper);
   border: 1px solid var(--line);
   box-shadow: var(--sh-card);
@@ -336,7 +334,7 @@ section:target > h2 {
   align-items: center;
   gap: 6px;
   padding: 4px 11px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--accent-soft);
   border: 1px solid var(--accent-rim);
   color: var(--accent);
@@ -428,7 +426,7 @@ p {
   content: "";
   width: 8px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--accent);
 }
 .platform-grid a:nth-child(2) strong::before { background: #e11d48; }
@@ -457,7 +455,7 @@ p {
   border-radius: 11px;
   background: linear-gradient(180deg, var(--accent) 0%, var(--accent-hover) 100%);
   border: 1px solid var(--accent-hover);
-  box-shadow: 0 3px 10px rgba(217, 36, 78, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  box-shadow: 0 3px 10px rgba(56, 89, 237, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.26);
   color: #ffffff;
   text-decoration: none;
   font-weight: 650;
@@ -467,7 +465,7 @@ p {
 .button:hover {
   color: #ffffff;
   background: var(--accent-hover);
-  box-shadow: 0 6px 16px rgba(217, 36, 78, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.30);
+  box-shadow: 0 6px 16px rgba(56, 89, 237, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.30);
   text-decoration: none;
 }
 .button:active {
@@ -510,7 +508,7 @@ p {
   margin: 4px 0 14px;
   background: var(--teal-soft);
   border: 1px solid rgba(13, 148, 136, 0.22);
-  border-radius: 999px;
+  border-radius: 8px;
 }
 
 ol, ul {
@@ -698,7 +696,7 @@ footer a {
   font-weight: 650;
   text-decoration: none;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--glass-pill-bg);
   border: 1px solid var(--line);
   box-shadow: var(--sh-pill);
@@ -758,7 +756,7 @@ footer a {
     padding: 5px 10px;
     background: var(--glass-pill-bg);
     border: 1px solid var(--line-soft);
-    border-radius: 999px;
+    border-radius: 8px;
     font-size: 12.5px;
   }
   section, section#welcome, section#start {

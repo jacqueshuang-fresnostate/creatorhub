@@ -1,0 +1,203 @@
+# J-hub · Docker 与 1Panel 部署
+
+J-hub 基于 [CreatorHub](https://github.com/3441293738/creatorhub)。**先核对授权范围**：[原许可第 2、3 条](../LICENSE)要求商业使用事先书面确认；向第三方提供商业 SaaS、云托管、付费代管或接口服务及改名分发，需要作者另行明确书面许可。仅有内部使用确认不等于有对外服务权。未获许可时仅用于本地个人非商业验证，不要公开仓库、镜像或站点。
+
+| 选择一个编排 | 用途 | 初始访问地址 |
+| --- | --- | --- |
+| [会员系统](../docker-compose.saas.yml) | 一个站点，含会员端、管理端和独立内容工作台 | 会员 `http://localhost:18080/` · 管理员 `http://localhost:18080/admin` |
+| [单机版](../docker-compose.yml) | 自用工作台，HTTP Basic 登录，无租户管理 | `http://127.0.0.1:18080` |
+
+两份文件独立完整，**不要合并或使用同一编排名**。默认都只绑定服务器回环端口 `18080`，无需 `.env`、仓库目录或额外配置文件。会员版内置 MySQL 8.4 和 Flyway，默认使用邀请码或管理员开通，不需要另外安装数据库、配置子域名、通配证书、SMTP 或支付密钥。开放邮箱注册和收款需要另行配置。
+
+## 1. 生成镜像
+
+1. 将本次修改提交到自己的**私有** GitHub 仓库，启用 Actions。首次可进 **Actions → Docker images → Run workflow → main**。工作流也监听 `main` 上相关文件的修改、`v*` 标签。
+2. [工作流](../.github/workflows/docker-images.yml)先检查 Python 和两份编排，构建并启动 `linux/amd64` 镜像，检查认证、概览、OpenAPI、重启后的浏览器、Flyway 校验、一次性邀请码、会员访问、越权拒绝、退出和 MySQL 重启后的持久化，再通过内置 `GITHUB_TOKEN` 向 GHCR 推送 `linux/amd64` 与 `linux/arm64`。不需要把 PAT 写进仓库。若推送被拒，检查 Packages 写权限，以及同名包的 **Manage Actions access** 是否包含该仓库。
+3. 当前编排预填 `ghcr.io/jacqueshuang-fresnostate/j-hub:latest` 和 `ghcr.io/jacqueshuang-fresnostate/j-hub-flyway:latest`。实际路径按仓库所有者转小写生成。换账号或组织时，同时设置 `JHUB_IMAGE` 和 `JHUB_FLYWAY_IMAGE`；单机版只改应用的 `image`。`main` 生成 `latest`，版本标签保留 `v`，所有构建另有 `sha-完整提交哈希`。部署时建议将两个镜像锁定到**同一提交**，避免拉到不匹配的版本。确认 GitHub Packages 中的两个包都保持 **Private**。
+4. 这不是下载原版安装程序。预览站、桌面 Release 的发布分别由仓库变量 `JHUB_PUBLIC_PREVIEW`、`JHUB_DESKTOP_RELEASE` 控制，默认不发布；Docker 构建不需要开启这些变量。
+
+仅本机验证，不依赖 GHCR 时，在仓库根目录执行以下命令（旧环境升级先看第 7 节）：
+
+```bash
+docker build -t j-hub:local .
+docker build -f docker/Dockerfile.flyway -t j-hub-flyway:local .
+export JHUB_IMAGE=j-hub:local JHUB_FLYWAY_IMAGE=j-hub-flyway:local
+docker compose -p jhub-local -f docker-compose.saas.yml up -d --wait --wait-timeout 180
+```
+
+## 2. 在 1Panel 运行
+
+- 使用支持 Docker Compose v2 和 `service_completed_successfully` 的 1Panel。服务器需能从 `ghcr.io` 拉取私有镜像，并从 Docker Hub 拉取 `mysql:8.4`。在 **容器 → 仓库** 添加 `ghcr.io`，账号为有读包权限的 GitHub 用户名，密码为仅有 `read:packages` 的 classic PAT（组织可能要求 SSO）。不要将令牌填在编排或应用密码中。
+- **容器 → 编排 → 创建编排 → 编辑器**，例如命名 `jhub-saas`，粘贴上表对应文件的**完整 YAML**，创建并等待健康检查。首次下载包括 Chromium、中文字体、Node 和 FFmpeg，在慢速网络上会花些时间。两工作区建议起步 4 核 / 8 GB，浏览器、转码和长期媒体数据按实际负载扩容。
+- 在自己的电脑上建立 SSH 隧道，并保持终端打开（将 `user@server` 替换为实际 SSH 用户和主机）：
+
+  ```bash
+  ssh -N -L 18080:127.0.0.1:18080 user@server
+  ```
+
+- 在 1Panel 的**对应容器终端**中运行下列命令。两种模式的初始用户名均为 `admin`，密码随机生成，不写入构建或启动日志。
+
+  | 模式 | 容器 | 命令 |
+  | --- | --- | --- |
+  | SaaS | `gateway` | `cat /var/lib/jhub/initial-admin-password` |
+  | 单机版 | `j-hub` | `cat /var/lib/jhub/access-password` |
+
+- 在自己的浏览器打开表中的初始地址。服务器端口无需放行到公网。单机版使用浏览器原生密码框；如果要轮换密码，可在容器终端执行 `python -c 'import secrets; print(secrets.token_urlsafe(24))' > /var/lib/jhub/access-password`，重启该容器并重新读取。不要在公网明文 HTTP 上传送口令。
+
+## 3. 一个域名，两种身份
+
+| 路径 | 用途 |
+| --- | --- |
+| `/`、`/login` | 会员登录，用登录账号或已验证的邮箱 |
+| `/join`、`/plans` | 邀请码注册、查看套餐，无需 SMTP |
+| `/register`、`/recover` | 开启相应邮件功能后，自助注册、重置密码 |
+| `/member`、`/member/orders`、`/account` | 会员中心、用量、套餐、订单、邮箱绑定、改密、退出 |
+| `/workspace` | 当前会员的内容工作台，不接受会员 ID 或实例名参数 |
+| `/admin/plans` | 管理员配置套餐名称、价格、平台账号数、存储空间和每月 AI 额度 |
+| `/admin`、`/admin/invites`、`/admin/orders`、`/admin/audit` | 管理员登录、会员管理、邀请码、收款和审计 |
+
+1. 首次进入 **`http://localhost:18080/admin`**，使用 `admin` 和网关初始密码登录。设置至少 12 位新密码后，初始密码文件移除。遗忘管理员密码时仅在 `gateway` 终端执行 `python -m saas.accounts --reset-admin`，重新读取初始文件。该命令会撤销管理员会话，不会关闭已配置的动态口令。
+2. **推荐：管理员 → 邀请码 → 生成邀请码**，把 `/join` 的完整网址和邀请码私下交给会员。邀请码仅显示一次，7 天内有效，用完即失效，可提前撤销。会员自行设置账号和密码。也可在「会员管理 → 新增会员」直接生成账号，交付一次性临时密码。后者首次登录必须改密。填写邮箱作为登录名不等于验证邮箱。
+3. 会员打开**同一个站点首页**登录，在「会员中心」点击「进入工作台」。一套浏览器 Cookie 同时只保留一个身份；切换时先退出，联调可用不同浏览器配置文件。服务端从会话查出会员及其绑定的工作台，忽略客户端传入的工作区、角色、上游地址；管理员不能直接打开会员内容接口，会员不能进入后台。会话上限 12 小时；连续失败 5 次锁定 5 分钟。改密、找回密码和暂停会撤销会话。
+4. 「管理会员」可搜索、重置密码、暂停／恢复，或二次验证管理员密码后赠送 30、90、365 天权益。赠送从操作时刻起算，替换已有赠送期限，不产生收款记录，不能覆盖未结束的付费套餐或待付款订单。暂停不会把旧数据分配给别人，也不等于取消已提交的后台任务。如需完全停机，在 1Panel 停止该会员对应的工作台容器。
+5. 从旧版邀请制或 SQLite 会员版升级时，请先按第 7 节进行停机备份和迁移。会员登录地址统一为根站点。
+
+![会员登录](../assets/screenshots/saas-login.jpg)
+
+![会员中心示例（本地模拟数据）](../assets/screenshots/saas-member.png)
+
+![管理员端示例（本地模拟数据）](../assets/screenshots/saas-console.png)
+
+## 4. 获得明确授权后启用 HTTPS
+
+只需 **一个域名、一张证书、一个反代**。以 `hub.example.com` 为例：
+
+1. 将域名解析到服务器，1Panel「网站 → 反向代理」配置证书并强制 HTTPS。仅 `gateway` 反代到 `http://127.0.0.1:18080`，不要发布内部工作台端口。OpenResty 需能访问宿主回环地址。建议将 `/admin` 及 `/admin/` 下全部路径限制为运营团队 IP 或 VPN。不要拦截支付通知 `/_hub/stripe`。
+2. 在 1Panel 编排环境变量中设置 `JHUB_PUBLIC_ORIGIN=https://hub.example.com`，重建编排。不能带路径。若不使用环境变量，可直接将 `gateway.environment` 里对应占位值替换为实际值。不要修改工作台的 `JHUB_WORKSPACE` 来配置域名。开启 HTTPS 后使用 `Secure`、`HttpOnly`、`SameSite=Strict` 的主机专用会话，原 HTTP 登录禁用。
+3. 保留原始 Host、Origin、Cookie、Range、X-Jhub-View、Stripe-Signature 与响应 Set-Cookie。禁用跨域、页面缓存和响应缓冲。`location /` 的示例，已有指令请替换而非重复添加：
+
+   ```nginx
+   proxy_pass http://127.0.0.1:18080;
+   proxy_http_version 1.1;
+   proxy_set_header Host $http_host;
+   proxy_set_header Connection "";
+   proxy_buffering off;
+   proxy_request_buffering off;
+   proxy_read_timeout 3600s;
+   client_max_body_size 512m;
+   ```
+
+4. 对 `/login`、`/admin/login`、`/join`、`/register`、`/recover` 和业务 API 做反代限速。网关不信任客户端上送的转发 IP，不要用任意 `X-Forwarded-For` 作为可信来源。`403` 检查角色、域名、原始 Host 和 Origin；写接口 `409` 请重新打开工作台；`503` 排查容器健康、网络和服务密钥卷。网关 `/health` 检查 MySQL 连接与初始化状态，不代表每个工作台、SMTP 或支付渠道都可用。
+
+## 5. 管理员动态口令及 SMTP 邮箱
+
+所有敏感配置只放在 **gateway**，不要放进 Dockerfile、Git、工作台或 YAML。推荐在 `gateway` 容器终端以 UID 10001 创建私有文件，文件名可自行调整。先按默认值启动、设置好管理员密码，再配置下列功能。保管好密钥和恢复材料。
+
+```bash
+umask 077
+mkdir -p /var/lib/jhub/secrets
+# 只运行一次，生成管理员的 Base32 密钥。请在私密终端查看并录入验证器，勿公开。
+python -c 'import base64,secrets; open("secrets/admin-totp","x").write(base64.b32encode(secrets.token_bytes(20)).decode())'
+cat secrets/admin-totp
+# 下列命令会交互式读取邮件密码，不将密码本身记入命令历史。
+python -c 'from getpass import getpass; open("secrets/smtp","x").write(getpass("SMTP password: "))'
+```
+
+对应 1Panel 编排环境变量示例（不需要的功能留空或关闭；修改环境变量后重新创建容器）：
+
+```dotenv
+JHUB_PUBLIC_ORIGIN=https://hub.example.com
+JHUB_ADMIN_TOTP_FILE=/var/lib/jhub/secrets/admin-totp
+JHUB_SMTP_HOST=smtp.example.com
+JHUB_SMTP_PORT=587
+JHUB_SMTP_TLS=starttls
+JHUB_SMTP_FROM=service@example.com
+JHUB_SMTP_USER=service@example.com
+JHUB_SMTP_PASSWORD_FILE=/var/lib/jhub/secrets/smtp
+JHUB_SIGNUP=true
+```
+
+- 动态口令遵循 RFC 6238（TOTP），SHA-1、30 秒、6 位。启用或轮换会撤销旧管理员会话。校准服务器时间。公开注册或 HTTPS 收款时必须配置 TOTP。
+- SMTP 要求 HTTPS 站点，采用校验证书的 `starttls`（一般 587）或 `ssl`（一般 465）。配置 SMTP 后可绑定找回邮箱；`JHUB_SIGNUP=true` 另行开放邮箱注册。邮件验证码仅保存摘要，15 分钟有效，按邮箱每分钟 1 次、每小时 5 次，全站每分钟最多 30 次请求。登录名与绑定邮箱全站唯一。验证失败、重复提交、邮件投递失败不会发放权限。投递异常可查网关日志和操作审计。
+
+## 6. 套餐、收款与退款
+
+| 默认套餐 | 价格 | 可绑定平台账号 | 卷占用 / 上传门槛 | 每月 AI 调用 |
+| --- | ---: | ---: | ---: | ---: |
+| 免费版 | ¥0 | 3 | 2 GiB | 50 |
+| 专业版 | ¥99 / 30 天 | 20 | 50 GiB | 2,000 |
+| 企业版 | ¥399 / 30 天 | 100 | 200 GiB | 10,000 |
+
+- 管理员登录后进入「会员方案」（`/admin/plans`），选择一档，修改名称、30 天价格（元）、平台账号数、存储空间（GiB）和每月 AI 调用次数，输入当前管理员密码并保存。免费档价格固定为 0 元。付费档每期 5.00 至 999,999.99 元，价格最多两位小数。配置变更写入 MySQL 和操作审计。修改在公开方案页、会员中心和下一次额度检查时生效，原有文件、账号和已用量均保留。
+- 新订单采用创建时的套餐名称和价格，已有订单保留原金额并按原金额结算。两位管理员同时编辑同一档时，以先成功提交的版本为准，另一位需刷新后重新确认。
+- [Flyway V2](../saas/migrations/V2__seed_plans_and_administrator.sql) 写入初始权益。已有 1Panel 编排中的 `JHUB_PRO_CENTS` 和 `JHUB_BUSINESS_CENTS` 以人民币**分**为单位，仅用作对应档位首次在后台保存前的价格。后台保存该档后，价格从数据库读取，已保存的设置在重启后继续生效。
+- 付费套餐按 30 天预付，同档续费顺延，到期自动回到免费版。会员在获得工作台且赠送权益结束后可下单。
+- 平台账号在业务数据库写入事务中检查上限；AI 在工作台发起模型请求前由网关原子计次，包含助手轮次、评论生成、转写分片、文案分析、导演、媒体生成提交和非缓存配音。按北京时间每自然月重置，失败不退次，兼容性重试不另计；不是供应商 Token 账单。会员自行配置模型密钥。存储按工作台数据卷常规文件的逻辑大小统计，限制新 multipart 上传，保留读取与清理能力。**这不是磁盘硬配额**，后台采集、转码、日志及浏览器缓存仍可能增长，部署时另设文件系统容量上限及告警。
+- `JHUB_PAYMENT=off` 为默认值。下面两种方式择一启用。切换前先处理所有待付款和退款，再停写备份。请分开测试、生产数据卷与商户凭据，切勿把测试订单当作实际收款。
+
+### A. 转账后人工核销
+
+设置 `JHUB_PAYMENT=transfer` 及 `JHUB_TRANSFER_INSTRUCTIONS`（实际收款说明，最多 800 字）。会员下单后获得应付金额和唯一订单号。未支付可关闭，待付款 24 小时后过期。管理员必须先在银行确认到账，再到「订单管理 → 核实到账」输入真实流水、**金额（分）**和当前管理员密码。退款须先在银行完成，再登记全额退款。系统只做核销，不发起银行交易。过期后到账的资金应线下核对处理。
+
+### B. Stripe 托管收银台
+
+1. 先在独立测试编排上配置测试商户。确认商户支持 CNY 卡支付，向 `https://hub.example.com/_hub/stripe` 发送 `checkout.session.completed`、`checkout.session.expired` 和 `charge.refunded` 三种事件。使用原始 HTTP 请求体，不能被代理改写。建议该收款商户专用于本系统。
+2. 按邮件密码相同的方法将 API 密钥、Webhook 签名密钥分别写入 `secrets/stripe-key`、`secrets/stripe-webhook`。设置 `JHUB_PAYMENT=stripe`、`JHUB_STRIPE_KEY_FILE=/var/lib/jhub/secrets/stripe-key`、`JHUB_STRIPE_WEBHOOK_SECRET_FILE=/var/lib/jhub/secrets/stripe-webhook`，配置 HTTPS 与管理员 TOTP 后重建。
+3. 会员下单并跳转 Stripe。系统不处理卡号，不信任浏览器支付返回页。网关校验 5 分钟时间窗、HMAC、环境、Checkout 会话、订单号、币种、金额、支付状态及流水后才发放权益。重复事件不会重复续期。全额退款按剩余有效订单重算订阅；部分退款更新实收，不撤销权益。签名错误或金额不符不会入账；乱序事件可能返回 503，请检查商户重试和对账。未实现自动续扣、自动开票或争议仲裁。
+
+## 7. 数据库、容量与离线恢复
+
+### 初始化与日常升级
+
+1. `db-init` 不联网，首次启动生成数据库管理员、迁移和运行账号各自的随机密码。重复执行不会覆盖。`mysql-config` 供数据库初始化，`flyway-secret` 保存迁移凭据，`portal-state` 保存网关凭据、实例标识和网关密钥。缺卷时应恢复原卷，不能单独重置。
+2. MySQL 8.4 使用 `mysql-data` 持久化会员、密码校验值、会话摘要、邀请码、工作台绑定、套餐、订单、支付事件、AI 用量和审计。它只接入内部 `db` 网络，**不暴露宿主机 3306**，要求 TCP 连接使用 TLS。内置编排使用 MySQL 自动生成的证书，客户端加密但不验证服务器身份；跨主机或使用外部数据库时还须设置可信 CA、启用主机名验证并同步配置 JDBC 和网关。
+3. MySQL 健康后，`flyway` 执行 [版本化 SQL](../saas/migrations)：V1 建表和约束，V2 初始化免费、专业、企业套餐及管理员记录，V3 授予运行账号必要的读写权限，V4 为后台在线套餐配置加入套餐版本、订单名称快照和相应列的写入权限。历史由 `flyway_schema_history` 记录。脚本命名或校验和不符会阻止网关启动。不要编辑已部署的迁移，后续变更加 `V5__描述.sql` 等新脚本并重建两份镜像。禁用 `clean`，不要以清库方式修复校验失败。
+4. 迁移成功后 `gateway` 启动。全新部署在此时生成一次性管理员密码，SQL 不含固定口令。默认应有 `mysql`、`gateway`、`team-a`、`team-b` 四个健康服务；**`db-init` 和 `flyway` 完成后退出，`Exited (0)` 是正常状态**。升级请先停写备份，再更新两份镜像并重新创建编排；只重启 `gateway` 不执行迁移。
+
+在有原编排文件的宿主机上验证（使用实际项目名、镜像变量和编排文件）：
+
+```bash
+docker compose -p jhub-saas -f docker-compose.saas.yml ps -a
+docker compose -p jhub-saas -f docker-compose.saas.yml logs --tail=30 flyway
+docker compose -p jhub-saas -f docker-compose.saas.yml run --rm --no-deps flyway validate
+```
+
+### 从旧版会员库升级
+
+旧版先停机，使用**旧版**备份工具或在 1Panel 整套备份卷和编排；确认快照可用后，保留原项目名、服务名、工作台配置和全部原卷，应用新编排。首次连接全新 MySQL 时，网关会检查 `portal-state` 中旧的 `portal.sqlite3`（版本 0–2），以只读方式一次性迁入账号、密码校验值、工作台绑定、邀请码、已有订单、支付事件、权益、用量与审计。没有套餐的旧账号默认免费版。原密码继续有效，**旧会话和邮件验证码不迁入**。仅在首次初始化时导入，原文件保留但不再接收写入，MySQL 不可用时不会回退到 SQLite。
+
+若导入失败，检查网关日志并恢复匹配的旧环境，不要删除数据库卷或实例标识。不要在新系统已有写入后直接切回旧库。旧格式快照必须先用原镜像、原编排与原工具在隔离环境还原，再执行升级。
+
+### 工作台与容量
+
+- 每个会员工作台仍独立使用 `state-*` 里的 `data/creatorhub.db`（SQLite 内容库）、浏览器、媒体、配置与日志；独立 `key-*` 存放内部凭据。网关不挂载工作台业务卷或 Docker socket。工作台不映射宿主机端口，且不接入会员数据库网络。已绑定的工作台拒绝其他会员标识，不得手工将数据卷重新分配。
+- **扩容**：默认是两个预建隔离工作台，**不是只能注册两名会员**。超出容量仍可登录会员中心，待分配的活跃会员会在新增容量后按注册顺序自动绑定。脚本只生成编排，不控制宿主机。在有 Python 和项目依赖的源码环境执行，例如扩至 4 个：
+
+  ```bash
+  python docker/expand.py 4 > jhub-expanded.yml
+  docker compose -f jhub-expanded.yml config -q
+  ```
+
+  在原 1Panel 编排中更新 YAML，保留项目名、镜像版本、环境变量和所有旧卷。若原编排有定制，使用 `--file 原编排文件` 作为输入，不要覆盖输入文件。检查主机 CPU、内存、磁盘与 Docker 网络地址池余量。此方案每位启用工作台的会员占一组容器资源，并非无限容量或自动水平扩缩容。
+
+### 备份与恢复
+
+升级前停写并停止整套编排，**使用 `stop` 保留容器，不能使用 `down`**。默认共 8 个卷（4 个数据库和网关卷、2 个业务卷和 2 个工作台密钥卷）。可在 1Panel 同一次停机内备份所有卷，或在已安装 Docker CLI 与 Python 3 的宿主机使用 [snapshot.py](snapshot.py)。另行保存实际编排、环境变量、外部密钥和原镜像。脚本只打包普通文件和目录，不跟随符号链接。快照包含凭据和个人数据，介质必须加密并限制访问。校验和只能识别损坏，不证明来源可信。
+
+  ```bash
+  # 在宿主机执行，替换编排名、镜像和加密存储路径；备份目录必须还不存在。
+  docker compose -p jhub-saas -f docker-compose.saas.yml stop
+  IMAGE=$(docker inspect -f '{{.Image}}' "$(docker compose -p jhub-saas -f docker-compose.saas.yml ps -aq gateway)")
+  python3 docker/snapshot.py backup jhub-saas /secure/jhub-snapshot --image "$IMAGE"
+  # 原编排可在备份后重新启动。恢复只能在隔离环境、新项目和完全空白的卷中执行。
+  docker compose -p jhub-recovery -f docker-compose.saas.yml create
+  python3 docker/snapshot.py restore jhub-recovery /secure/jhub-snapshot --image "$IMAGE"
+  ```
+
+恢复要求 `gateway`、`mysql` 和 `flyway` 的原镜像 ID 与同名逻辑卷整组匹配，拒绝覆盖非空卷。MySQL 为停机物理快照，不能直接跨版本替换。恢复后首次启动网关时会撤销会话及邮件验证码。先在断开生产外联的环境启动恢复编排，检查账号、绑定、订单、媒体和后台计划，再决定切换。不要同时启动两份存在真实发布任务的快照。不要对生产项目执行 `down -v`，不要把空网关接到历史业务卷。
+
+## 8. 对外服务前的必要检查
+
+- 获得上游书面授权，核实隐私政策、内容平台规则、个人数据处理、支付商户、退款和税务要求。先用测试商户及受控邮箱完成真实集成验收，逐项检查会员注册、登录、找回、到期、回调重试、退款、上传与数据隔离。
+- 单机 Docker 不是强租户安全边界。受信宿主机或专用虚拟机上运行，禁止对公网开放管理服务和工作台端口。在宿主机或云网络对网关与工作台实施**出站隔离**，阻断云元数据、管理网、宿主机与其他内网，只放行必要的同组网关通信和业务外联。原工作台支持代理、下载、Webhook、AI 等自定义外部地址，登录不能替代网络策略。按负载配置流量、硬盘限额、告警、日志脱敏、数据保留和定期恢复演练，完成独立安全评估后再接纳不受信任的公众。
+- Xvfb 不是远程桌面。依赖本地微信、人工操作服务器浏览器、宿主机证书、文件管理器、外部指纹浏览器、桌面 GPU 或本机 MCP 的功能不会自动变成云端能力。不能保证所有内容平台接受服务器登录和发布。

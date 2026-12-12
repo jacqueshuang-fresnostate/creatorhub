@@ -1,0 +1,24 @@
+# 1Panel → 容器 → 编排 → 创建编排 → 编辑器。先运行 GitHub Actions 构建镜像。
+services:
+  j-hub:
+    image: ghcr.io/jacqueshuang-fresnostate/j-hub:latest
+    restart: unless-stopped
+    init: true
+    shm_size: 1gb
+    stop_grace_period: 45s
+    ports:
+      - "127.0.0.1:18080:8000"
+    environment:
+      TZ: Asia/Shanghai
+      # 如使用 1Panel HTTPS 反代，填写完整站点来源（无路径），保留原 Host。
+      JHUB_PUBLIC_ORIGIN: ""
+    volumes:
+      - jhub-state:/var/lib/jhub
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  jhub-state:

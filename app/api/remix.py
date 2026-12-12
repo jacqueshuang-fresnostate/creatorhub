@@ -98,7 +98,7 @@ async def put_remix_settings_endpoint(body: dict = Body(...)):
 
 class TtsTestIn(BaseModel):
     settings: RemixSettingsUpdate | None = None
-    text: str = "你好，CreatorHub 视频二创配音通道已就绪，现在可以一键生成多平台高清成片。"
+    text: str = "你好，J-hub 视频二创配音通道已就绪，现在可以一键生成多平台高清成片。"
     voice: str = ""
     speed: float | None = None
 
@@ -201,7 +201,7 @@ async def export_remix_recipe_endpoint(recipe_id: str):
     if not matched:
         raise HTTPException(404, "配方不存在")
     payload = json.dumps(matched.model_dump(mode="json"), ensure_ascii=False, indent=2)
-    safe_fn = quote(f"creatorhub_recipe_{matched.id}.json")
+    safe_fn = quote(f"j-hub_recipe_{matched.id}.json")
     return Response(
         content=payload.encode("utf-8"),
         media_type="application/json; charset=utf-8",
@@ -507,7 +507,8 @@ def _resolve_project_primary_source(proj: RemixProject, scene_id: str = "") -> P
         raise HTTPException(404, str(exc)) from None
 
 
-@router.api_route("/api/remix/projects/{project_id:int}/source-media", methods=["GET", "HEAD"])
+@router.get("/api/remix/projects/{project_id:int}/source-media")
+@router.head("/api/remix/projects/{project_id:int}/source-media")
 async def serve_project_source_media_endpoint(project_id: int, scene_id: str = ""):
     with get_session() as session:
         proj = session.get(RemixProject, project_id)
@@ -522,7 +523,8 @@ async def serve_project_source_media_endpoint(project_id: int, scene_id: str = "
     )
 
 
-@router.api_route("/api/remix/projects/{project_id:int}/cover-preview", methods=["GET", "HEAD"])
+@router.get("/api/remix/projects/{project_id:int}/cover-preview")
+@router.head("/api/remix/projects/{project_id:int}/cover-preview")
 async def serve_project_cover_preview_endpoint(project_id: int):
     with get_session() as session:
         proj = session.get(RemixProject, project_id)
@@ -1454,7 +1456,8 @@ async def cancel_remix_job_endpoint(job_id: int):
         raise HTTPException(404, str(exc)) from None
 
 
-@router.api_route("/api/remix/jobs/{job_id:int}/media", methods=["GET", "HEAD"])
+@router.get("/api/remix/jobs/{job_id:int}/media")
+@router.head("/api/remix/jobs/{job_id:int}/media")
 async def serve_remix_job_media_endpoint(job_id: int, index: int = 0):
     with get_session() as session:
         job = session.get(RemixJob, job_id)
@@ -1477,7 +1480,8 @@ async def serve_remix_job_media_endpoint(job_id: int, index: int = 0):
     )
 
 
-@router.api_route("/api/remix/jobs/{job_id:int}/cover", methods=["GET", "HEAD"])
+@router.get("/api/remix/jobs/{job_id:int}/cover")
+@router.head("/api/remix/jobs/{job_id:int}/cover")
 async def serve_remix_job_cover_endpoint(job_id: int):
     with get_session() as session:
         job = session.get(RemixJob, job_id)

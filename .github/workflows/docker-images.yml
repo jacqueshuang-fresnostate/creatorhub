@@ -1,0 +1,185 @@
+name: Docker images
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - 'app/**'
+      - 'frontend/**'
+      - 'docker/**'
+      - 'saas/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'docker-compose*.yml'
+      - 'requirements.txt'
+      - 'package*.json'
+      - 'config.example.yaml'
+      - 'LICENSE'
+      - '.github/workflows/docker-images.yml'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: j-hub-docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate sources and deployment file
+        run: |
+          python3 -m compileall -q app saas docker desktop preview j-hub.py creatorhub.py
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.saas.yml config -q
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/j-hub" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - name: Build local image for smoke check
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          tags: j-hub:check
+          load: true
+          cache-from: type=gha,scope=j-hub
+      - name: Build the Flyway migration image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.flyway
+          platforms: linux/amd64
+          tags: j-hub-flyway:check
+          load: true
+          cache-from: type=gha,scope=j-hub-flyway
+      - name: Check startup, authentication and API
+        run: |
+          docker run -d --name jhub-check --init -p 127.0.0.1:18080:8000 j-hub:check
+          trap 'docker logs jhub-check; docker rm -f jhub-check' EXIT
+          url=http://127.0.0.1:18080
+          curl --retry 25 --retry-delay 2 --retry-all-errors -fsS "$url/health"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/")" = 401
+          password=$(docker exec jhub-check cat /var/lib/jhub/access-password)
+          echo "::add-mask::$password"
+          curl -fsS -u "admin:$password" "$url/" -o /tmp/index.html
+          grep -q '<title>J-hub</title>' /tmp/index.html
+          curl -fsS -u "admin:$password" "$url/api/matrix/overview?platform=all" | python3 -c 'import json,sys; assert len(json.load(sys.stdin)["platform_strip"]) == 11'
+          docker exec jhub-check python -W error::UserWarning -c 'from app.main import app; app.openapi()'
+          docker restart jhub-check
+          curl --retry 25 --retry-delay 2 --retry-all-errors -fsS -u "admin:$password" "$url/" -o /dev/null
+          docker exec jhub-check python -c 'from patchright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(headless=False); b.close(); p.stop()'
+      - name: Check one-site member and admin portals
+        run: |
+          export JHUB_IMAGE=j-hub:check JHUB_FLYWAY_IMAGE=j-hub-flyway:check
+          stack() { docker compose -p jhub-check -f docker-compose.saas.yml "$@"; }
+          trap 'stack logs --tail=20; stack down -v' EXIT
+          stack up -d --wait --wait-timeout 180
+          stack run --rm -T --no-deps flyway validate
+          url=http://127.0.0.1:18080
+          curl -fsS -H 'Host: localhost:18080' "$url/" -o /tmp/portal.html
+          grep -q '会员登录' /tmp/portal.html
+          curl -fsS -H 'Host: localhost:18080' "$url/_hub/covers/coast.webp" -o /dev/null
+          test "$(curl -sS -H 'Host: localhost:18080' -o /dev/null -w '%{http_code}' "$url/api/settings")" = 401
+          test "$(curl -sS -H 'Host: unknown.localhost:18080' -o /dev/null -w '%{http_code}' "$url/")" = 403
+          stack exec -T gateway python - <<'PY'
+          import re, secrets, httpx
+          from pathlib import Path
+          from saas.database import database
+          with database() as db:
+              assert not Path('portal.sqlite3').exists()
+              assert db.execute('SELECT COUNT(*) AS n FROM plans').one()['n'] == 3
+              assert db.execute('SELECT COUNT(*) AS n FROM owners').one()['n'] == 1
+          def client():
+              return httpx.Client(base_url='http://127.0.0.1:8000', trust_env=False, timeout=15,
+                                  headers={'Host':'localhost:18080','Origin':'http://localhost:18080'})
+          pw = secrets.token_urlsafe(24)
+          with client() as admin, client() as member:
+              initial = Path('initial-admin-password').read_text().strip()
+              assert '管理员登录' in admin.get('/admin/plans').text
+              destination = {'return_to':'/admin/plans'}
+              assert admin.post('/admin/login', data={'username':'admin','password':initial,**destination}).headers['location'] == '/admin/plans'
+              assert '设置新密码' in admin.get('/admin/plans').text
+              assert admin.post('/password', data={'password':pw,'confirm':pw,**destination}).headers['location'] == '/admin/plans'
+              assert '全部会员' in admin.get('/admin').text
+              assert '保存方案' in admin.get('/admin/plans').text
+              edit = dict(code='pro', revision='0', name='CI 方案', price='103.50', accounts='22', gib='42', ai='300', current=pw)
+              assert admin.post('/admin/plans', data=edit).status_code == 303
+              assert admin.post('/admin/plans', data=edit).status_code == 409
+              assert 'CI 方案' in member.get('/plans').text
+              invite = admin.post('/admin/invites', data={'action':'create'})
+              code = re.search(r'<code>([^<]+)</code>', invite.text).group(1)
+              form = dict(code=code, label='CI', username='ci-member', password=pw, confirm=pw)
+              assert member.post('/join', data=form).status_code == 200
+              assert member.post('/join', data=form).status_code == 400
+              assert member.post('/login', data=form).status_code == 303
+              assert '进入工作台' in member.get('/member').text
+              assert 'member-session.js' in member.get('/workspace').text
+              assert member.get('/admin').status_code == admin.get('/api/settings').status_code == 403
+              assert member.post('/admin/plans', data=edit).status_code == 403
+              assert member.get('/api/settings').status_code == 200
+              assert member.post('/logout').status_code == 303
+              assert member.get('/api/settings').status_code == 401
+          PY
+          stack stop gateway mysql
+          stack up -d --wait --wait-timeout 180
+          stack exec -T gateway python - <<'PY'
+          from saas.database import database
+          from pathlib import Path
+          with database() as db:
+              assert db.execute('SELECT COUNT(*) AS n FROM owners').one()['n'] == 2
+              assert db.execute("SELECT workspace FROM owners WHERE login='ci-member'").one()['workspace'] == 'team-a'
+              assert db.execute("SELECT cents FROM plans WHERE code='pro'").one()['cents'] == 10350
+              assert not Path('initial-admin-password').exists()
+          PY
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=ref,event=tag
+            type=sha,format=long
+      - uses: docker/metadata-action@v5
+        id: flyway
+        with:
+          images: ${{ env.IMAGE }}-flyway
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=ref,event=tag
+            type=sha,format=long
+      - name: Publish matching Flyway image to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.flyway
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.flyway.outputs.tags }}
+          labels: ${{ steps.flyway.outputs.labels }}
+          cache-from: type=gha,scope=j-hub-flyway
+          cache-to: type=gha,mode=max,scope=j-hub-flyway
+      - name: Publish multi-architecture image to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=j-hub
+          cache-to: type=gha,mode=max,scope=j-hub

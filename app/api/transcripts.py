@@ -668,7 +668,7 @@ async def export_single_transcript_endpoint(
             raise HTTPException(404, "文案提取记录不存在")
 
     fmt = format.lower()
-    base_stem = f"creatorhub_transcript_{rec.platform}_{rec.item_key or rec.id}"[:80]
+    base_stem = f"j-hub_transcript_{rec.platform}_{rec.item_key or rec.id}"[:80]
     if fmt == "srt":
         content = render_transcript_srt(rec)
         return Response(
@@ -726,5 +726,5 @@ async def export_transcripts_xlsx_endpoint(body: ExportTranscriptsXlsxIn | None 
     return Response(
         content=xlsx_bytes,
         media_type=REPORT_MIME,
-        headers=_attachment_headers(f"creatorhub_transcripts_{stamp}.xlsx"),
+        headers=_attachment_headers(f"j-hub_transcripts_{stamp}.xlsx"),
     )

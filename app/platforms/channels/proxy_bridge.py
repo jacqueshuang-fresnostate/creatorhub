@@ -276,7 +276,7 @@ def _build_bridge_landing_html(script_url: str, module_preload_url: str = "") ->
         "<head>\n"
         '  <meta charset="utf-8">\n'
         '  <meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        "  <title>微信视频号桥接 · CreatorHub</title>\n"
+        "  <title>微信视频号桥接 · J-hub</title>\n"
         f"{preload_tag}"
         "  <style>\n"
         "    :root{color-scheme:light dark;font-family:system-ui,-apple-system,'Microsoft YaHei',sans-serif}\n"
@@ -294,10 +294,10 @@ def _build_bridge_landing_html(script_url: str, module_preload_url: str = "") ->
         "</head>\n"
         "<body>\n"
         '  <div class="card">\n'
-        '    <div class="badge" id="creatorhub-bridge-badge" data-state="pending">正在握手本机 CreatorHub…</div>\n'
-        "    <h1>CreatorHub 微信视频号原生协议桥接页</h1>\n"
+        '    <div class="badge" id="creatorhub-bridge-badge" data-state="pending">正在握手本机 J-hub…</div>\n'
+        "    <h1>J-hub 微信视频号原生协议桥接页</h1>\n"
         '    <p id="creatorhub-bridge-detail">正在检测微信内置浏览器 WeixinJSBridge 环境并连接本机回环代理…</p>\n'
-        "    <p>连接成功后将此窗口最小化留在后台即可；CreatorHub 重启后本窗口会自动重连，无需重复操作。建议点击右上角「⋯ → 收藏」或保留在「文件传输助手」，下次开机点一下即可使用。</p>\n"
+        "    <p>连接成功后将此窗口最小化留在后台即可；J-hub 重启后本窗口会自动重连，无需重复操作。建议点击右上角「⋯ → 收藏」或保留在「文件传输助手」，下次开机点一下即可使用。</p>\n"
         f"    <p>桥接地址：<code>{DEFAULT_BRIDGE_ENTRY_URL}</code></p>\n"
         "  </div>\n"
         "</body>\n"
@@ -710,7 +710,7 @@ class ChannelsProxyManager:
                 self._bound_port = int(proxy_sockets[0].getsockname()[1])
                 self._started_at = time.time()
 
-                # Snapshot pre-existing local HTTP proxy before applying CreatorHub's WinINet setting.
+                # Snapshot pre-existing local HTTP proxy before applying J-hub's WinINet setting.
                 self._upstream_proxy = await asyncio.to_thread(
                     resolve_upstream_proxy,
                     data_dir=self._data_dir,

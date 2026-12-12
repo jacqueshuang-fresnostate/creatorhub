@@ -38,6 +38,7 @@ from app.agent.privacy import redact
 from app.db import get_session
 from app.models import RemixAsset, RemixGenTask, RemixProject
 from app.progress_hub import progress_hub, run_in_media_pool
+from app.saas_policy import debit_ai
 from app.scheduling import utc_iso
 from app.transcript.config import resolve_httpx_proxy_kwargs
 
@@ -806,6 +807,7 @@ async def _submit_provider_task(
     cfg: RemixSettings,
 ) -> dict[str, Any]:
     """向对应厂商或聚合网关提交任务，返回 {upstream_task_id, poll_url, immediate_url, immediate_b64, extra}。"""
+    await debit_ai()
     headers, secrets = _build_auth_headers(ch)
     base = ch.base_url.rstrip("/")
 

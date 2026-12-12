@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from app.saas_policy import debit_ai
+
 from .config import AgentSettings, inference_url
 from .privacy import redact_stream
 from .streaming import NativeStream, SSEDecoder, StreamError
@@ -119,6 +121,7 @@ class ModelSession:
 
     async def _complete_stream(self, tools: list[dict]) -> Turn:
         url, headers, body = self.request(tools)
+        await debit_ai()
         stream, decoder = NativeStream(self.settings.provider), SSEDecoder()
         try:
             async with httpx.AsyncClient(timeout=self.settings.timeout_seconds,

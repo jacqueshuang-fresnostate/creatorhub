@@ -363,7 +363,7 @@ def _winhttp_resolve_autoproxy(url: str, *, pac_url: str | None = None, auto_det
         ]
         winhttp.WinHttpGetProxyForUrl.restype = wintypes.BOOL
 
-        session = winhttp.WinHttpOpen("CreatorHub-Desktop-Updater", WINHTTP_ACCESS_TYPE_NO_PROXY, None, None, 0)
+        session = winhttp.WinHttpOpen("J-hub-Desktop-Updater", WINHTTP_ACCESS_TYPE_NO_PROXY, None, None, 0)
         if not session:
             return []
         # Keep PAC/WPAD lookup bounded so a stale PAC endpoint never hangs.

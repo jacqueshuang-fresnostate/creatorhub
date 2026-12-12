@@ -28,6 +28,12 @@ def _reserve_account_id(_mapper, connection, account):
         connection.execute(table.insert().prefix_with("OR IGNORE").values(id=account.id))
 
 
+@event.listens_for(DouyinAccount, "after_insert")
+def _enforce_account_limit(_mapper, connection, _account):
+    from .saas_policy import account_limit
+    account_limit(connection, DouyinAccount.__table__)
+
+
 @event.listens_for(MonitorTarget, "before_insert")
 def _reserve_monitor_id(_mapper, connection, target):
     table = MonitorIdReservation.__table__

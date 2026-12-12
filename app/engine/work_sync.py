@@ -117,7 +117,7 @@ class WorkSyncMixin:
                             "error": f"douyin_api_comments:{api_error}",
                             "source": "api", "configured_mode": configured_mode,
                         }
-                if not cli_used and (mode == "browser" or (mode == "hybrid" and api_error)):
+                if mode == "browser" or (mode == "hybrid" and api_error):
                     raw, browser_error = await fetch_comments(
                         self.browser, identity, item_id, known,
                         max_scrolls=self.cfg.engine.comment_max_scrolls,
@@ -130,9 +130,8 @@ class WorkSyncMixin:
                             "error": error, "source": source,
                             "configured_mode": configured_mode,
                         }
-                if not cli_used:
-                    fresh = [c for c in (parse_comment(rc) for rc in raw)
-                             if c and c["comment_id"] not in known]
+                fresh = [c for c in (parse_comment(rc) for rc in raw)
+                         if c and c["comment_id"] not in known]
             elif platform == "xhs":
                 source = "api"
                 configured_mode = "api"

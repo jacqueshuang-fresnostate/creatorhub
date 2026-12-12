@@ -3,7 +3,7 @@
 
 async function exportMonitorReport(explicitBtn = null) {
   const btn = explicitBtn || evtBtn();
-  const params = new URLSearchParams({ platform: PLATFORM });
+  const params = new URLSearchParams(GLOBAL_MODE ? {} : { platform: PLATFORM });
   await withBusy(btn, "导出中", async () => {
     try {
       const response = await apiFetch("/api/reports/monitor.xlsx?" + params.toString());
@@ -19,7 +19,7 @@ async function exportMonitorReport(explicitBtn = null) {
       const disposition = response.headers.get("content-disposition") || "";
       const matched = disposition.match(/filename="?([^";]+)"?/i);
       const filename = matched ? matched[1] :
-        `creatorhub_monitor_report_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.xlsx`;
+        `j-hub_monitor_report_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.xlsx`;
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -167,7 +167,7 @@ async function exportModuleReport(module, full = false, explicitBtn = null) {
     try {
       await _downloadExcelReport(
         path + "?" + params.toString(),
-        "creatorhub_" + module + "_report.xlsx",
+        "j-hub_" + module + "_report.xlsx",
       );
       const count = $( _reportCountIds[module] )?.textContent?.trim();
       const scope = full ? "全量" : "筛选结果";
@@ -186,7 +186,7 @@ const PF_NAME = { douyin: "抖音", xhs: "小红书", rednote: "海外小红书"
 let CURRENT_TAB = "overview";
 const PAGE_META = {
   overview: {
-    title: "指挥概览", desc: "跨平台查看账号健康态势、高赞内容快览与今日发布排期。"
+    title: "工作台概览", desc: "跨平台查看账号健康态势、高赞内容快览与今日发布排期。"
   },
   "media-hub": {
     title: "汇总预览库", desc: "跨平台统一画廊预览主页作品监控、关键词采集、自有作品与本地下载素材，支持右侧分栏快览。"
@@ -280,11 +280,16 @@ function updatePageContext(name = CURRENT_TAB) {
       effectiveDesc = `支持 ${pfName} 单账号精细发布或同平台多账号错峰群发。`;
     }
   }
+  $("page-context").dataset.page = name;
+  if (name === "overview") {
+    const date = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+    effectiveDesc = `${date.format(new Date())}  ·  ${showGlobalLabel ? "全平台" : pfName}`;
+  }
   if ($("page-title")) $("page-title").textContent = effectiveTitle;
   if ($("page-desc")) $("page-desc").textContent = effectiveDesc;
   if ($("page-platform")) $("page-platform").textContent = showGlobalLabel ? "全平台矩阵" : pfName;
-  if ($("page-kicker")) $("page-kicker").textContent = showGlobalLabel ? "跨 11 大平台全局视角" : (pfIsChannels(PLATFORM) ? "本账号工作台" : "单平台精细工作台");
-  document.title = `${effectiveTitle} · ${showGlobalLabel ? "全平台" : (PF_NAME[PLATFORM] || "")} | CreatorHub`;
+  if ($("page-kicker")) $("page-kicker").textContent = showGlobalLabel ? "工作台" : "平台工作台";
+  document.title = `${effectiveTitle} · ${showGlobalLabel ? "全平台" : (PF_NAME[PLATFORM] || "")} | J-hub`;
   globalThis.CreatorHubWorkbench?.navigate?.();
 }
 // 是否支持「发布」面板
@@ -361,7 +366,7 @@ function applyPlatformUI() {
   // 视频号:只有本账号数据,隐藏「监控他人作品/评论」相关入口(.notsh-only)
   document.body.classList.toggle("pf-channels", !GLOBAL_MODE && pfIsChannels(PLATFORM));
   if (!["douyin", "bilibili"].includes(PLATFORM) && CURRENT_TAB === "danmaku") switchTab("overview");
-  document.querySelectorAll(".pswitch button").forEach(b => {
+  document.querySelectorAll('.pswitch button[role="tab"]').forEach(b => {
     const active = GLOBAL_MODE ? b.dataset.pf === "all" : b.dataset.pf === PLATFORM;
     b.classList.toggle("active", active);
     b.setAttribute("aria-selected", active ? "true" : "false");
@@ -1133,15 +1138,18 @@ function switchTab(name, pushHistory = false) {
       const candidates = allBtns.filter(b => !b.classList.contains("ps-idle-hidden"));
       // 1. 先恢复全部可见以便准确测量自然宽度
       allBtns.forEach(b => b.classList.remove("ps-overflow-hidden"));
-      moreBtn.hidden = true;
 
       const widths = candidates.map(b => Math.ceil(b.getBoundingClientRect().width));
-      const gap = 2;
-      const pad = 8;
+      const style = getComputedStyle(list);
+      const gap = parseFloat(style.columnGap) || 0;
+      const pad = Math.ceil(parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 2);
       const totalW = pad + widths.reduce((sum, w) => sum + w, 0) + Math.max(0, candidates.length - 1) * gap;
 
       if (totalW <= available) {
+        const needsFocus = moreBtn === document.activeElement || popover.contains(document.activeElement);
+        moreBtn.hidden = true;
         if (popOpen) togglePopover(false);
+        if (needsFocus) candidates.find(tab => tab.classList.contains("active"))?.focus({ preventScroll: true });
         window.dispatchEvent(new Event("creatorhub:layout"));
         return;
       }
@@ -1150,13 +1158,13 @@ function switchTab(name, pushHistory = false) {
       moreBtn.hidden = false;
       if (moreLabel) moreLabel.textContent = `+${candidates.length}`;
       const moreW = Math.max(54, Math.ceil(moreBtn.getBoundingClientRect().width) + gap);
-      const budget = Math.max(120, available - pad - moreW);
+      const budget = Math.max(0, available - pad - moreW);
 
       const activeIdx = candidates.findIndex(b => b.classList.contains("active"));
       const keep = new Set();
       let used = 0;
 
-      if (candidates.length > 0) {
+      if (candidates.length > 0 && (activeIdx <= 0 || widths[0] + gap + widths[activeIdx] <= budget)) {
         keep.add(0);
         used += widths[0];
       }
@@ -1194,7 +1202,8 @@ function switchTab(name, pushHistory = false) {
       } else {
         moreBtn.hidden = false;
         if (moreLabel) moreLabel.textContent = `+${hiddenCount}`;
-        moreBtn.title = `展开其余 ${hiddenCount} 个平台`;
+        moreBtn.title = `更多平台（${hiddenCount}）`;
+        moreBtn.setAttribute("aria-label", moreBtn.title);
         if (moreDot) {
           moreDot.hidden = !(hiddenDanger || hiddenWarn);
           moreDot.className = "ps-more-dot" + (hiddenDanger ? " danger" : hiddenWarn ? " warn" : "");
@@ -1222,14 +1231,23 @@ function switchTab(name, pushHistory = false) {
       const label = b.querySelector(".ps-lbl")?.textContent?.trim() || b.dataset.baseLabel || b.textContent.trim();
       const cntEl = b.querySelector(".ps-cnt");
       const cntHtml = cntEl ? cntEl.outerHTML : "";
-      return `<button type="button" class="pswitch-pop-item${active ? " active" : ""}${folded ? " is-folded" : ""}" data-pf="${esc(pf)}"><span class="pswitch-pop-name">${esc(label)}</span>${cntHtml}</button>`;
+      return `<button type="button" class="pswitch-pop-item${active ? " active" : ""}${folded ? " is-folded" : ""}" data-pf="${esc(pf)}" aria-pressed="${active}"><span class="pswitch-pop-name">${esc(label)}</span>${cntHtml}</button>`;
     }).join("");
-    popover.innerHTML = `<div class="pswitch-pop-head"><b>全部平台</b><span class="mut">共 ${btns.length} 项</span></div><div class="pswitch-pop-grid">${items}</div>`;
-    popover.querySelectorAll(".pswitch-pop-item").forEach(btn => {
+    const focusedPlatform = popover.contains(document.activeElement) ? document.activeElement.dataset.pf : "";
+    popover.innerHTML = `<div class="pswitch-pop-head"><b>切换平台</b><span>账号数</span></div><div class="pswitch-pop-grid">${items}</div>`;
+    const choices = [...popover.querySelectorAll(".pswitch-pop-item")];
+    choices.find(btn => btn.dataset.pf === focusedPlatform)?.focus({ preventScroll: true });
+    choices.forEach(btn => {
       btn.addEventListener("click", () => {
         const pf = btn.dataset.pf;
         togglePopover(false);
-        if (pf && typeof switchPlatform === "function") switchPlatform(pf);
+        switchPlatform(pf);
+        // Lay out the new scope before focusing a tab that used to be folded.
+        cancelAnimationFrame(rafId);
+        lastLayoutSig = "";
+        layoutPriority();
+        const chosen = tabButtons().find(tab => tab.dataset.pf === pf && tab.offsetWidth);
+        (chosen || moreBtn).focus({ preventScroll: true });
       });
     });
   }
@@ -1241,7 +1259,9 @@ function switchTab(name, pushHistory = false) {
     const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.right - popW));
     popover.style.left = `${left}px`;
     popover.style.right = "auto";
-    popover.style.top = `${Math.round(rect.bottom + 8)}px`;
+    const top = Math.round(rect.bottom + 8);
+    popover.style.top = `${top}px`;
+    popover.style.maxHeight = `${Math.max(0, window.innerHeight - top - 12)}px`;
   }
 
   function togglePopover(force) {
@@ -1252,8 +1272,30 @@ function switchTab(name, pushHistory = false) {
     if (popOpen) {
       renderPopover();
       positionPopover();
+      const current = popover.querySelector('[aria-pressed="true"]') || popover.querySelector("button");
+      current?.focus({ preventScroll: true });
     }
   }
+
+  popover.addEventListener("keydown", event => {
+    const items = [...popover.querySelectorAll(".pswitch-pop-item")];
+    const index = items.indexOf(document.activeElement);
+    if (index < 0) return;
+    if (event.key === "Tab") {
+      if ((event.shiftKey && index === 0) || (!event.shiftKey && index === items.length - 1)) {
+        event.preventDefault();
+        togglePopover(false);
+        (event.shiftKey ? moreBtn : document.querySelector("#command-trigger")).focus();
+      }
+      return;
+    }
+    if (!["Home", "End", "ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(event.key)) return;
+    const columns = getComputedStyle(popover.querySelector(".pswitch-pop-grid")).gridTemplateColumns.split(" ").length;
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns }[event.key];
+    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : index + step;
+    event.preventDefault();
+    items[Math.max(0, Math.min(next, items.length - 1))].focus();
+  });
 
   moreBtn.addEventListener("click", e => {
     e.stopPropagation();
@@ -1267,7 +1309,11 @@ function switchTab(name, pushHistory = false) {
     }
   });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && popOpen) togglePopover(false);
+    if (e.key === "Escape" && popOpen) {
+      e.preventDefault();
+      togglePopover(false);
+      moreBtn.focus({ preventScroll: true });
+    }
   });
 
   if (typeof ResizeObserver !== "undefined") {

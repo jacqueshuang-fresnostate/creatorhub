@@ -154,7 +154,7 @@ function AccountContextMenu({ menu, items, onClose }) {
       role="menu"
       tabIndex={-1}
       aria-label={`${menu.acc.display_name} 账号操作菜单`}
-      className="wb-menu mx-context-menu"
+      className="wb-menu mx-context-menu" data-glasswork=""
       data-state="open"
       style={{
         left: `${pos.left}px`,
@@ -208,6 +208,11 @@ export function AccountMatrixCenter({ ctx }) {
 
   const [payload, setPayload] = useState({ items: [], groups: [], all_tags: [] });
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const latestRead = useRef(0);
+  const [showFilters, setShowFilters] = useState(false);
+  const [connectChoice, setConnectChoice] = useState(null);
+  const searchInput = useRef(null);
   const [viewMode, setViewMode] = useState(() => {
     try { return localStorage.getItem("dym-acc-view") || "groups"; } catch { return "groups"; }
   });
@@ -247,6 +252,7 @@ export function AccountMatrixCenter({ ctx }) {
 
   useEffect(() => {
     setPfFilter("auto");
+    setConnectChoice(null);
     setGroupFilter("");
     setSelectedIds(new Set());
     setContextMenu(null);
@@ -263,8 +269,11 @@ export function AccountMatrixCenter({ ctx }) {
   const activeLoginPf = ctx.globalMode ? loginPf : (ctx.platform || "douyin");
 
   const load = useCallback(async () => {
+    const read = ++latestRead.current;
     try {
       const res = await matrixApi("/api/matrix/accounts");
+      if (read !== latestRead.current) return;
+      setLoadFailed(false);
       const items = Array.isArray(res.items) ? res.items : [];
       setPayload({
         items,
@@ -287,10 +296,10 @@ export function AccountMatrixCenter({ ctx }) {
         const updated = items.find(item => item.id === prev.acc.id);
         return updated ? { ...prev, acc: updated } : null;
       });
-    } catch (_) {
-      // keep existing items on transient failure
+    } catch {
+      if (read === latestRead.current) setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (read === latestRead.current) setLoading(false);
     }
   }, []);
 
@@ -425,6 +434,25 @@ export function AccountMatrixCenter({ ctx }) {
     return sorted;
   }, [pfScopedItems, healthFilter, groupFilter, roleFilter, query, sortBy]);
 
+  const filterCount = [
+    healthFilter !== "all", Boolean(groupFilter), Boolean(roleFilter),
+    ctx.globalMode && effectivePf !== "all", sortBy !== "default",
+  ].filter(Boolean).length;
+  const filtering = Boolean(query.trim()) || filterCount > 0;
+  const scopeSize = ctx.globalMode ? payload.items.length : pfScopedItems.length;
+  const showConnect = connectChoice ?? (!loading && !loadFailed && scopeSize === 0);
+  let accountCount = filtering ? `${filteredItems.length} / ${scopeSize}` : scopeSize;
+  if (loading || (loadFailed && !payload.items.length)) accountCount = "…";
+  function clearFilters() {
+    setQuery("");
+    setHealthFilter("all");
+    setGroupFilter("");
+    setRoleFilter("");
+    setPfFilter("auto");
+    setSortBy("default");
+    searchInput.current?.focus();
+  }
+
   // Group buckets for Group Matrix View
   const groupedBuckets = useMemo(() => {
     const groupMetaByName = new Map(payload.groups.map(g => [g.name, g]));
@@ -457,9 +485,7 @@ export function AccountMatrixCenter({ ctx }) {
           name: "",
           label: "未分组账号",
           color: "slate",
-          description: ctx.globalMode
-            ? "建议按跨平台 IP 人设或业务团队归入矩阵组，便于一键群发与批量运维"
-            : "可按业务线或人设归入分组，便于批量管理与同平台多号群发",
+          description: "",
         },
         accounts: ungrouped,
         isUngrouped: true,
@@ -889,33 +915,9 @@ export function AccountMatrixCenter({ ctx }) {
 
   return (
     <div className="mx-acc-wrap">
-      {/* Add Account & Fast Actions Ribbon */}
-      <div className="mx-add-acc-bar">
-        <div className="mx-add-acc-left">
-          <span className="mx-bar-kicker"><Icon name="plus" />{ctx.globalMode ? "快速接入新账号" : `接入${loginPfMeta.name}账号`}</span>
-          {ctx.globalMode && (
-            <SelectBox
-              value={loginPf}
-              onChange={setLoginPf}
-              ariaLabel="选择要添加账号的目标平台"
-              options={PLATFORMS.map(p => ({ value: p.id, label: p.name, dot: p.color }))}
-            />
-          )}
-          <button type="button" className="sm" onClick={() => bridge?.launchPlatformLogin?.(activeLoginPf, "main")}>
-            <Icon name="qr" /><span>{loginPfMeta.name}扫码 / 网页登录</span>
-          </button>
-          {loginPfMeta.hasCreatorLogin && (
-            <button type="button" className="ghost sm" onClick={() => bridge?.launchPlatformLogin?.(activeLoginPf, "creator")}>
-              <Icon name="send" /><span>创作者中心登录</span>
-            </button>
-          )}
-          {loginPfMeta.hasCookie && (
-            <button type="button" className="ghost sm" onClick={() => bridge?.launchPlatformLogin?.(activeLoginPf, "cookie")}>
-              <Icon name="cookie" /><span>Cookie / Token 导入</span>
-            </button>
-          )}
-        </div>
-        <div className="mx-add-acc-right">
+      <div className="mx-account-head">
+        <h3>平台账号 <small role="status">{accountCount}</small></h3>
+        <div className="mx-account-actions">
           {invalidInScope.length > 0 && (
             <button
               type="button"
@@ -930,9 +932,38 @@ export function AccountMatrixCenter({ ctx }) {
             className="ghost sm"
             onClick={() => setGroupModal({ mode: "create", name: "", originalName: "", color: "blue", description: "", preferred_country: "" })}
           >
-            <Icon name="folder" /><span>新建矩阵组</span>
+            <Icon name="folder" /><span>新建分组</span>
+          </button>
+
+          <button type="button" className="sm" aria-controls="mx-connect-options" aria-expanded={showConnect}
+            onClick={() => setConnectChoice(!showConnect)}>
+            <Icon name={showConnect ? "x" : "plus"} />添加账号
           </button>
         </div>
+      </div>
+      <div className="mx-connect-options" id="mx-connect-options" hidden={!showConnect}>
+        <b>{ctx.globalMode ? "选择接入平台" : `接入 ${loginPfMeta.name} 账号`}</b>
+        {ctx.globalMode && (
+          <SelectBox
+            value={loginPf}
+            onChange={setLoginPf}
+            ariaLabel="选择要添加账号的目标平台"
+            options={PLATFORMS.map(p => ({ value: p.id, label: p.name, dot: p.color }))}
+          />
+        )}
+        <button type="button" className="sm" onClick={() => bridge?.launchPlatformLogin?.(activeLoginPf, "main")}>
+          <Icon name="qr" /><span>扫码 / 网页登录</span>
+        </button>
+        {loginPfMeta.hasCreatorLogin && (
+          <button type="button" className="ghost sm" onClick={() => bridge?.launchPlatformLogin?.(activeLoginPf, "creator")}>
+            <Icon name="send" /><span>创作者中心登录</span>
+          </button>
+        )}
+        {loginPfMeta.hasCookie && (
+          <button type="button" className="ghost sm" onClick={() => bridge?.launchPlatformLogin?.(activeLoginPf, "cookie")}>
+            <Icon name="cookie" /><span>Cookie / Token 导入</span>
+          </button>
+        )}
       </div>
 
       {/* Sequential Relogin Active Banner */}
@@ -1035,113 +1066,119 @@ export function AccountMatrixCenter({ ctx }) {
         );
       })()}
 
-      {/* Health Status Quick-Filter Pills */}
-      <div className="mx-health-pills" role="tablist" aria-label="按账号健康状态快速筛选">
-        {HEALTH_FILTERS.map(f => {
-          const cnt = healthCounts[f.key] || 0;
-          const active = healthFilter === f.key;
-          return (
-            <button
-              key={f.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={`mx-hpill tone-${f.tone} ${active ? "active" : ""} ${cnt === 0 && f.key !== "all" ? "zero" : ""}`}
-              onClick={() => setHealthFilter(f.key)}
-            >
-              <span>{f.label}</span>
-              <b>{cnt}</b>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Multi-Dimensional Filter Toolbar + View Switcher */}
-      <div className="mx-acc-toolbar">
+      <div className="mx-acc-toolbar mx-account-search">
         <label className="mx-search-box">
           <Icon name="search" />
           <input
             type="search"
+            ref={searchInput}
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="搜备注名 / 昵称 / 平台号 / 分组 / 标签 / 出口 IP…"
+            placeholder="搜索账号、标签或分组"
             aria-label="搜索矩阵账号"
           />
         </label>
 
-        {ctx.globalMode && (
-          <SelectBox
-            value={effectivePf}
-            onChange={setPfFilter}
-            ariaLabel="平台筛选"
-            options={[
-              { value: "all", label: "全部平台", icon: "globe", count: payload.items.length },
-              ...PLATFORMS.map(p => ({
-                value: p.id,
-                label: p.name,
-                dot: p.color,
-                count: payload.items.filter(x => x.platform === p.id).length,
-              })),
-            ]}
-          />
-        )}
-
-        <SelectBox
-          value={groupFilter}
-          onChange={setGroupFilter}
-          ariaLabel="矩阵分组筛选"
-          options={[
-            { value: "", label: "全部矩阵组", icon: "layers" },
-            ...visibleFilterGroups.map(g => ({
-              value: g.name,
-              label: g.name,
-              dot: GROUP_COLOR_META[g.color]?.dot || "#3b82f6",
-            })),
-            { value: "__ungrouped__", label: "未分组账号" },
-          ]}
-        />
-
-        <SelectBox
-          value={roleFilter}
-          onChange={setRoleFilter}
-          ariaLabel="职能角色筛选"
-          options={[
-            { value: "", label: "全部角色" },
-            { value: "publish", label: "创作主号", icon: "film" },
-            { value: "crawler", label: "采集小号", icon: "target" },
-            { value: "hybrid", label: "综合通用", icon: "refresh" },
-          ]}
-        />
-
-        <SelectBox
-          value={sortBy}
-          onChange={setSortBy}
-          ariaLabel="账号排序"
-          options={[
-            { value: "default", label: "排序：置顶优先" },
-            { value: "followers", label: "排序：粉丝从高到低" },
-            { value: "delta", label: "排序：近期涨粉最快" },
-            { value: "unread", label: "排序：未读私信优先" },
-            { value: "tasks", label: "排序：任务负载优先" },
-          ]}
-        />
-
+        <button type="button" className="ghost sm mx-filter-trigger" aria-controls="mx-account-filters" aria-expanded={showFilters}
+          onClick={() => setShowFilters(!showFilters)}>
+          <Icon name="filter" />筛选{filterCount > 0 && <b>{filterCount}</b>}
+        </button>
         <div className="mx-view-seg" ref={viewSegRef} role="group" aria-label="账号视图切换">
-          <button type="button" className={viewMode === "groups" ? "active" : ""} onClick={() => switchView("groups")} title="按跨平台人设或业务分组折叠展示">
-            <Icon name="layers" /><span>矩阵分组</span>
+          <button type="button" aria-pressed={viewMode === "groups"} className={viewMode === "groups" ? "active" : ""} onClick={() => switchView("groups")} title="按跨平台人设或业务分组折叠展示">
+            <Icon name="layers" /><span>分组</span>
           </button>
-          <button type="button" className={viewMode === "table" ? "active" : ""} onClick={() => switchView("table")} title="高密度百号巡检表格">
-            <Icon name="list" /><span>高密表格</span>
+          <button type="button" aria-pressed={viewMode === "table"} className={viewMode === "table" ? "active" : ""} onClick={() => switchView("table")} title="按表格查看账号">
+            <Icon name="list" /><span>表格</span>
           </button>
-          <button type="button" className={viewMode === "browsers" ? "active" : ""} onClick={() => switchView("browsers")} title="实时浏览器窗口与工作会话网格">
+          <button type="button" aria-pressed={viewMode === "browsers"} className={viewMode === "browsers" ? "active" : ""} onClick={() => switchView("browsers")} title="实时浏览器窗口与工作会话网格">
             <Icon name="monitor" /><span>浏览器墙{openCount > 0 ? ` (${openCount})` : ""}</span>
           </button>
         </div>
       </div>
+      <div className="mx-account-filters" id="mx-account-filters" hidden={!showFilters}>
+        <div className="mx-health-pills" role="group" aria-label="按账号健康状态快速筛选">
+          {HEALTH_FILTERS.map(f => {
+            const cnt = healthCounts[f.key] || 0;
+            const active = healthFilter === f.key;
+            return (
+              <button
+                key={f.key}
+                type="button"
+                aria-pressed={active}
+                className={`mx-hpill tone-${f.tone} ${active ? "active" : ""} ${cnt === 0 && f.key !== "all" ? "zero" : ""}`}
+                onClick={() => setHealthFilter(f.key)}
+              >
+                <span>{f.label}</span>
+                <b>{cnt}</b>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mx-account-selects">
+          {ctx.globalMode && (
+            <SelectBox
+              value={effectivePf}
+              onChange={setPfFilter}
+              ariaLabel="平台筛选"
+              options={[
+                { value: "all", label: "全部平台", icon: "globe", count: payload.items.length },
+                ...PLATFORMS.map(p => ({
+                  value: p.id,
+                  label: p.name,
+                  dot: p.color,
+                  count: payload.items.filter(x => x.platform === p.id).length,
+                })),
+              ]}
+            />
+          )}
+
+          <SelectBox
+            value={groupFilter}
+            onChange={setGroupFilter}
+            ariaLabel="矩阵分组筛选"
+            options={[
+              { value: "", label: "全部矩阵组", icon: "layers" },
+              ...visibleFilterGroups.map(g => ({
+                value: g.name,
+                label: g.name,
+                dot: GROUP_COLOR_META[g.color]?.dot || "#3b82f6",
+              })),
+              { value: "__ungrouped__", label: "未分组账号" },
+            ]}
+          />
+
+          <SelectBox
+            value={roleFilter}
+            onChange={setRoleFilter}
+            ariaLabel="职能角色筛选"
+            options={[
+              { value: "", label: "全部角色" },
+              { value: "publish", label: "创作主号", icon: "film" },
+              { value: "crawler", label: "采集小号", icon: "target" },
+              { value: "hybrid", label: "综合通用", icon: "refresh" },
+            ]}
+          />
+
+          <SelectBox
+            value={sortBy}
+            onChange={setSortBy}
+            ariaLabel="账号排序"
+            options={[
+              { value: "default", label: "排序：置顶优先" },
+              { value: "followers", label: "排序：粉丝从高到低" },
+              { value: "delta", label: "排序：近期涨粉最快" },
+              { value: "unread", label: "排序：未读私信优先" },
+              { value: "tasks", label: "排序：任务负载优先" },
+            ]}
+          />
+        </div>
+        {filtering && <button type="button" className="ghost sm" onClick={clearFilters}>清除筛选</button>}
+      </div>
 
       {/* Floating / Sticky Batch Operations Bar */}
       {selectedIds.size > 0 && (
-        <div className="mx-batch-bar" role="region" aria-label="账号批量运维工具栏">
+        <div className="mx-batch-bar" data-glasswork="" role="region" aria-label="账号批量运维工具栏">
           <div className="mx-batch-count">
             <b>已勾选 {selectedIds.size} 个账号</b>
             <button type="button" className="ghost sm" onClick={toggleSelectAllVisible}>
@@ -1204,23 +1241,19 @@ export function AccountMatrixCenter({ ctx }) {
         </div>
       )}
 
-      {/* Cross-Platform Matrix Group View */}
-      {viewMode === "groups" && (
+      {loadFailed && <div className="mx-account-status" role="alert">
+        <b>{payload.items.length ? "账号列表更新失败，当前显示上次结果" : "暂时无法读取账号列表"}</b>
+        <button type="button" className="ghost sm" onClick={load}>重新加载</button>
+      </div>}
+      {loading && <p className="mx-account-status" role="status">正在读取账号列表…</p>}
+      {!loading && !loadFailed && !filteredItems.length && <div className="mx-account-status" role="status">
+        <b>{filtering ? "没有匹配的账号" : ctx.globalMode ? "尚未添加账号" : `尚未添加 ${loginPfMeta.name} 账号`}</b>
+        {filtering ? <button type="button" className="ghost sm" onClick={clearFilters}>清除筛选</button>
+          : <span>{showConnect ? "选择上方的登录方式即可接入第一个账号。" : "打开「添加账号」选择登录方式。"}</span>}
+      </div>}
+      {viewMode === "groups" && filteredItems.length > 0 && (
         <div className="mx-groups-stack">
-          {loading && !payload.items.length ? (
-            <div className="mx-empty-box"><span>{ctx.globalMode ? "正在读取多平台账号矩阵…" : `正在读取 ${loginPfMeta.name} 账号列表…`}</span></div>
-          ) : filteredItems.length === 0 && pfScopedItems.length === 0 ? (
-            <div className="mx-empty-box">
-              <Icon name="card" />
-              <b>{ctx.globalMode ? "尚未接入任何平台账号" : `尚未接入任何 ${loginPfMeta.name} 账号`}</b>
-              <span>
-                {ctx.globalMode
-                  ? "在上方选择目标平台点击「扫码 / 网页登录」，建议将跨平台同一人设的账号归入同一矩阵组。"
-                  : `点击上方「${loginPfMeta.name}扫码 / 网页登录」${loginPfMeta.hasCookie ? "或「Cookie / Token 导入」" : ""}即可接入账号。`}
-              </span>
-            </div>
-          ) : (
-            groupedBuckets.map(bucket => {
+          {groupedBuckets.map(bucket => {
               const gKey = bucket.meta.name || "__ungrouped__";
               const collapsed = collapsedGroups.has(gKey);
               const colorDot = GROUP_COLOR_META[bucket.meta.color]?.dot || "#3b82f6";
@@ -1231,24 +1264,25 @@ export function AccountMatrixCenter({ ctx }) {
               return (
                 <section key={gKey} className="mx-group-card">
                   <header className="mx-group-head">
-                    <div
-                      className="mx-group-title"
+                    <button type="button"
+                      aria-expanded={!collapsed}
+                      className="ghost mx-group-title"
                       onClick={() => setCollapsedGroups(prev => {
                         const next = new Set(prev);
                         if (next.has(gKey)) next.delete(gKey); else next.add(gKey);
                         return next;
                       })}
-                      role="button"
-                      tabIndex={0}
+                      title={collapsed ? "展开分组" : "收起分组"}
                     >
                       <span className="mx-group-dot" style={{ background: colorDot }} />
-                      <h3>{bucket.meta.label || bucket.meta.name}</h3>
+                      <strong>{bucket.meta.label || bucket.meta.name}</strong>
+                      <Icon name="chevron" />
                       <span className="mx-group-badge">{bucket.accounts.length} 个账号</span>
                       <span className="mut" style={{ fontSize: "12px" }}>
                         {healthyCount}/{bucket.accounts.length} 健康 · 共 {fmtCount(followersSum)} 粉丝
                       </span>
-                      {bucket.meta.description && <span className="mx-group-desc">· {bucket.meta.description}</span>}
-                    </div>
+                      {bucket.meta.description && <span className="mx-group-desc">{bucket.meta.description}</span>}
+                    </button>
                     <div className="mx-group-actions">
                       {bucket.accounts.length > 0 && (
                         <>
@@ -1418,13 +1452,12 @@ export function AccountMatrixCenter({ ctx }) {
                   )}
                 </section>
               );
-            })
-          )}
+          })}
         </div>
       )}
 
       {/* High-Density Operations DataGrid */}
-      {viewMode === "table" && (
+      {viewMode === "table" && filteredItems.length > 0 && (
         <div className="table-wrap mx-dense-table-wrap">
           <table className="mx-dense-table" aria-label="多平台账号高密度运维表">
             <thead>
@@ -1446,14 +1479,7 @@ export function AccountMatrixCenter({ ctx }) {
               </tr>
             </thead>
             <tbody>
-              {filteredItems.length === 0 ? (
-                <tr>
-                  <td colSpan={7}>
-                    <div className="mx-empty-compact">没有符合当前筛选条件的账号，可点击上方「全部账号」重置筛选。</div>
-                  </td>
-                </tr>
-              ) : (
-                filteredItems.map(acc => {
+              {filteredItems.map(acc => {
                   const pf = PF_MAP[acc.platform] || { name: acc.platform, short: acc.platform, color: "#64748b" };
                   const hb = HEALTH_BADGE[acc.health_state] || HEALTH_BADGE.healthy;
                   const role = ROLE_META[acc.account_role] || ROLE_META.hybrid;
@@ -1573,15 +1599,14 @@ export function AccountMatrixCenter({ ctx }) {
                       </td>
                     </tr>
                   );
-                })
-              )}
+              })}
             </tbody>
           </table>
         </div>
       )}
 
       {/* Live Browser Session Grid Wall */}
-      {viewMode === "browsers" && (
+      {viewMode === "browsers" && filteredItems.length > 0 && (
         <div>
           <div className="mx-browser-wall-head">
             <span className="mut">

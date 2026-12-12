@@ -862,7 +862,7 @@ export function MediaHubGallery({ ctx }) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `creatorhub_transcripts_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.download = `j-hub_transcripts_${new Date().toISOString().slice(0, 10)}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1045,7 +1045,7 @@ export function MediaHubGallery({ ctx }) {
         if (/Method Not Allowed|Not Found|404|405/i.test(String(firstErr?.message || ""))) {
           needRestart = true;
           if (payload.asr_mode === "subtitle_only" || !payload.asr_base_url) {
-            res = { ok: true, detail: "免语音接口模式就绪（请重启 CreatorHub 后端进程加载最新接口）" };
+            res = { ok: true, detail: "免语音接口模式就绪（请重启 J-hub 后端进程加载最新接口）" };
           } else {
             res = await matrixApi("/api/transcripts/test-asr", {
               method: "POST",
@@ -1342,6 +1342,8 @@ export function MediaHubGallery({ ctx }) {
               const active = selected?.uid === item.uid || lastViewedUid === item.uid;
               const isChecked = checkedMap.has(item.uid);
               const trSt = item.transcript_status;
+              const cover = safeThumb(item.cover_url);
+              const glass = cover ? "" : undefined;
               return (
                 <article
                   key={item.uid}
@@ -1352,7 +1354,7 @@ export function MediaHubGallery({ ctx }) {
                   onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openItem(item); } }}
                 >
                   <div className="mx-gcard-cover">
-                    <label className="mx-gcard-check" onClick={e => e.stopPropagation()} title="勾选用于批量提取文案">
+                    <label className="mx-gcard-check" data-glasswork={isChecked ? undefined : glass} onClick={e => e.stopPropagation()} title="勾选用于批量提取文案">
                       <input
                         type="checkbox"
                         checked={isChecked}
@@ -1360,10 +1362,10 @@ export function MediaHubGallery({ ctx }) {
                         aria-label={`选择作品 ${item.desc}`}
                       />
                     </label>
-                    {item.cover_url ? (
+                    {cover ? (
                       <>
                         <img
-                          src={safeThumb(item.cover_url)}
+                          src={cover}
                           alt=""
                           loading="lazy"
                           referrerPolicy="no-referrer"
@@ -1383,8 +1385,8 @@ export function MediaHubGallery({ ctx }) {
                     ) : (
                       <div className="mx-mini-ph"><Icon name={item.media_type === "images" ? "image" : "film"} /></div>
                     )}
-                    <span className="mx-mini-pf" style={{ "--pf-c": pf.color }}>{pf.short}</span>
-                    <span className="mx-mini-kind">{(item.platform === "twitter" || item.platform === "facebook") && !item.cover_url && !item.local_ready && item.media_type !== "video" ? "纯文本" : (item.media_type === "images" ? "图集" : "视频")}</span>
+                    <span className="mx-mini-pf" data-glasswork={glass} style={{ "--pf-c": pf.color }}>{pf.short}</span>
+                    <span className="mx-mini-kind" data-glasswork={glass}>{(item.platform === "twitter" || item.platform === "facebook") && !item.cover_url && !item.local_ready && item.media_type !== "video" ? "纯文本" : (item.media_type === "images" ? "图集" : "视频")}</span>
                     <button
                       type="button"
                       className="mx-gcard-del"
@@ -1403,7 +1405,7 @@ export function MediaHubGallery({ ctx }) {
                         <Icon name="alert" />提取失败
                       </span>
                     ) : item.local_ready ? (
-                      <span className="mx-mini-local">已存本地</span>
+                      <span className="mx-mini-local" data-glasswork={glass}>已存本地</span>
                     ) : null}
                   </div>
                   <div className="mx-gcard-body">
@@ -1625,7 +1627,7 @@ export function MediaHubGallery({ ctx }) {
                     )}
 
                     {mediaSlides.length > 1 && (
-                      <div className="mx-slide-bar">
+                      <div className="mx-slide-bar" data-glasswork={activeSlide?.url ? "" : undefined}>
                         <button type="button" className="ghost sm" disabled={slideIdx <= 0} onClick={() => setSlideIdx(i => Math.max(0, i - 1))}>
                           <Icon name="prev" />
                         </button>

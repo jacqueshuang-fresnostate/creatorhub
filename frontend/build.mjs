@@ -1,6 +1,7 @@
 import { build, transform } from "esbuild";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { buildIcons } from "./icons.mjs";
+import { buildGlasswork } from "./glasswork/build.mjs";
 
 const BROWSER_TARGETS = ["chrome110", "safari16"];
 const GENERATED_HTML_COMMENT = "<!-- AUTO-GENERATED FROM frontend/html/*.html & frontend/styles/base.css BY npm run build:ui — DO NOT EDIT DIRECTLY -->\n";
@@ -67,5 +68,7 @@ for (const name of packages) {
   if (!license) throw new Error(`Missing license for bundled package ${name}`);
   licenses.push(`${name}@${metadata.version}\n${"=".repeat(60)}\n${license}`);
 }
-await writeFile("app/web/workbench-licenses.txt", licenses.join("\n\n"));
+await writeFile("app/web/workbench-licenses.txt", licenses.join("\n\n").replace(/\r\n/g, "\n"));
 // The bundle is committed: serving the UI needs no build toolchain at startup.
+
+await buildGlasswork("app/web");

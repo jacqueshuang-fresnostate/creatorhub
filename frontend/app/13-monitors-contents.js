@@ -987,7 +987,7 @@ async function refreshContents(resetPage = false) {
   const tableHtml = rows.map(r => {
     const description = esc(r.desc || "（未填写作品文案）");
     const durText = r.duration ? (typeof fmtDur === "function" ? fmtDur(r.duration) : String(r.duration)) : "";
-    const durBadge = durText ? `<span class="thumb-dur">${esc(durText)}</span>` : "";
+    const durBadge = durText ? `<span class="thumb-dur"${safeMediaUrl(r.cover_url) ? " data-glasswork" : ""}>${esc(durText)}</span>` : "";
     const specSub = [r.quality, durText].filter(Boolean).join(" · ");
     const hasLocal = Boolean(String(r.local_path || "").trim());
     const effStatus = effectiveContentDlStatus(r.id, r.download_status);

@@ -309,7 +309,7 @@ def config_summary_tags(kind: str, config: dict) -> list[str]:
         if _as_bool(config.get("at_all")):
             tags.append("@所有人")
     elif kind == "bark":
-        group = str(config.get("group") or "CreatorHub").strip()
+        group = str(config.get("group") or "J-hub").strip()
         tags.append(f"分组: {group[:16]}")
         level_map = {"timeSensitive": "时效通知", "passive": "静默", "critical": "重要警告"}
         lvl = level_map.get(str(config.get("level") or ""))

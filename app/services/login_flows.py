@@ -673,7 +673,7 @@ def _friendly_login_error(
             return (
                 f"AdsPower 环境代理连接失败（{code_hint}）："
                 "请在 AdsPower 客户端检查该环境的代理协议、账密、白名单与节点连通性"
-                "（AdsPower 模式下不使用 CreatorHub 代理池）。"
+                "（AdsPower 模式下不使用 J-hub 代理池）。"
             )
         if domestic:
             return (

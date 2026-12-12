@@ -1,0 +1,149 @@
+# 1Panel → 容器 → 编排 → 创建编排。独立项目，不要与单机版合并。
+# 仅供私有验证；向第三方提供商业 SaaS 前，须先取得上游作者的明确书面授权。
+x-service: &service
+  image: "${JHUB_IMAGE:-ghcr.io/jacqueshuang-fresnostate/j-hub:latest}"
+  init: true
+  restart: "${JHUB_RESTART:-unless-stopped}"
+  stop_grace_period: 45s
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-workspace: &workspace
+  <<: *service
+  shm_size: 1gb
+  mem_limit: 3g
+  cpus: 2.0
+  pids_limit: 512
+
+services:
+  # 只在首启创建随机凭据。每次部署都由独立 Flyway 进程校验、迁移后再启动网关。
+  db-init:
+    <<: *service
+    entrypoint: ["python", "-m", "saas.db_init"]
+    restart: "no"
+    network_mode: none
+    healthcheck: { disable: true }
+    volumes:
+      - mysql-config:/var/lib/jhub-db
+      - flyway-secret:/var/lib/jhub-flyway
+      - portal-state:/var/lib/jhub
+
+  mysql:
+    image: mysql:8.4
+    restart: "${JHUB_RESTART:-unless-stopped}"
+    stop_grace_period: 2m
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_bin", "--require-secure-transport=ON", "--binlog-expire-logs-seconds=604800"]
+    environment:
+      MYSQL_DATABASE: jhub
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_ROOT_PASSWORD_FILE: /docker-entrypoint-initdb.d/credentials/root
+      MYSQL_INITDB_SKIP_TZINFO: "1"
+    networks: [db]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - type: volume
+        source: mysql-config
+        target: /docker-entrypoint-initdb.d
+        read_only: true
+        volume: { nocopy: true }
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$(cat "$$MYSQL_ROOT_PASSWORD_FILE")" mysql -uroot --protocol=socket -Nse "SELECT @@skip_networking" | grep -qx 0']
+      start_period: 60s
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  flyway:
+    image: "${JHUB_FLYWAY_IMAGE:-ghcr.io/jacqueshuang-fresnostate/j-hub-flyway:latest}"
+    restart: "no"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    environment:
+      FLYWAY_URL: "jdbc:mysql://mysql:3306/jhub?useSSL=true&trustServerCertificate=true&useMysqlMetadata=true"
+      FLYWAY_USER: jhub_flyway
+    networks: [db]
+    volumes:
+      - type: volume
+        source: flyway-secret
+        target: /run/jhub-flyway
+        read_only: true
+        volume: { nocopy: true }
+    depends_on:
+      mysql: { condition: service_healthy }
+
+  gateway:
+    <<: *service
+    command: ["gateway"]
+    mem_limit: 1g
+    cpus: 2.0
+    pids_limit: 256
+    ports: ["127.0.0.1:18080:8000"]
+    environment:
+      TZ: Asia/Shanghai
+      JHUB_MYSQL_HOST: mysql
+      JHUB_MYSQL_PASSWORD_FILE: /var/lib/jhub/mysql-password
+      JHUB_WORKSPACES: team-a,team-b
+      # 整个会员系统只需一个站点，例如 https://hub.example.com，管理后台位于 /admin。
+      JHUB_PUBLIC_ORIGIN: "${JHUB_PUBLIC_ORIGIN:-}"
+      # 只在网关上配置；敏感信息使用网关私有卷中的文件，勿写进 YAML。详见 docker/README.md。
+      JHUB_ADMIN_TOTP_FILE: "${JHUB_ADMIN_TOTP_FILE:-}"
+      JHUB_SIGNUP: "${JHUB_SIGNUP:-false}"
+      JHUB_SMTP_HOST: "${JHUB_SMTP_HOST:-}"
+      JHUB_SMTP_PORT: "${JHUB_SMTP_PORT:-}"
+      JHUB_SMTP_TLS: "${JHUB_SMTP_TLS:-starttls}"
+      JHUB_SMTP_FROM: "${JHUB_SMTP_FROM:-}"
+      JHUB_SMTP_USER: "${JHUB_SMTP_USER:-}"
+      JHUB_SMTP_PASSWORD_FILE: "${JHUB_SMTP_PASSWORD_FILE:-}"
+      JHUB_PAYMENT: "${JHUB_PAYMENT:-off}"
+      JHUB_TRANSFER_INSTRUCTIONS: "${JHUB_TRANSFER_INSTRUCTIONS:-}"
+      JHUB_STRIPE_KEY_FILE: "${JHUB_STRIPE_KEY_FILE:-}"
+      JHUB_STRIPE_WEBHOOK_SECRET_FILE: "${JHUB_STRIPE_WEBHOOK_SECRET_FILE:-}"
+      JHUB_PRO_CENTS: "${JHUB_PRO_CENTS:-}"
+      JHUB_BUSINESS_CENTS: "${JHUB_BUSINESS_CENTS:-}"
+    networks: [db, net-a, net-b]
+    volumes:
+      - portal-state:/var/lib/jhub
+      - key-a:/run/jhub/team-a:ro
+      - key-b:/run/jhub/team-b:ro
+    depends_on:
+      mysql: { condition: service_healthy }
+      flyway: { condition: service_completed_successfully }
+      team-a: { condition: service_started }
+      team-b: { condition: service_started }
+
+  team-a:
+    <<: *workspace
+    environment: { TZ: Asia/Shanghai, JHUB_WORKSPACE: team-a }
+    networks: [net-a]
+    volumes:
+      - state-a:/var/lib/jhub
+      - key-a:/var/lib/jhub-bridge
+
+  team-b:
+    <<: *workspace
+    environment: { TZ: Asia/Shanghai, JHUB_WORKSPACE: team-b }
+    networks: [net-b]
+    volumes:
+      - state-b:/var/lib/jhub
+      - key-b:/var/lib/jhub-bridge
+
+networks:
+  db: { internal: true }
+  net-a: {}
+  net-b: {}
+volumes:
+  mysql-data: {}
+  mysql-config: {}
+  flyway-secret: {}
+  portal-state: {}
+  state-a: {}
+  state-b: {}
+  key-a: {}
+  key-b: {}

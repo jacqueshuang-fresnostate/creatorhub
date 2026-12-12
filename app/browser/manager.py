@@ -127,7 +127,7 @@ _ENVIRONMENT_CHECK_MARKER = "environment-check.json"
 
 
 class BrowserProfileConflictError(RuntimeError):
-    """账号 Profile 已被另一个 CreatorHub 进程占用。"""
+    """账号 Profile 已被另一个 J-hub 进程占用。"""
 
 
 def is_browser_launch_closed_error(exc: Exception) -> bool:
@@ -250,7 +250,7 @@ def format_browser_launch_error(exc: Exception) -> str:
     elif any(k in diag_text for k in ("sandbox", "appcontainer", "0xc0000022", "access is denied", "permission denied")):
         summary = (
             "浏览器沙箱或目录权限初始化失败（常见于 Administrator 账号、用户目录 Chrome 或杀软拦截）："
-            "请将 CreatorHub 加入杀软白名单、避免以管理员兼容模式运行 Chrome，或在顶部「浏览器内核」改用独立开源内核。"
+            "请将 J-hub 加入杀软白名单、避免以管理员兼容模式运行 Chrome，或在顶部「浏览器内核」改用独立开源内核。"
         )
     elif any(k in diag_text for k in ("gpu_process", "directcomposition", "vulkan", "d3d11")):
         summary = (
@@ -679,7 +679,7 @@ class BrowserManager:
         )
 
     def _environment_check_marker_path(self, identity: Identity) -> Path:
-        # 放在账号 Profile 内的 CreatorHub 专用子目录中，仍随独立环境迁移，
+        # 放在账号 Profile 内的 J-hub 专用子目录中，仍随独立环境迁移，
         # 也不会写入系统盘或共享全局目录。
         return (
             self._environment_profile_dir(identity)
@@ -2638,7 +2638,7 @@ class BrowserManager:
 
         ``foreground=False`` is for routine background reads/writes. It keeps
         the same headed Chrome process and tab, but does not steal focus from
-        the CreatorHub window. Login and explicit "open browser" operations
+        the J-hub window. Login and explicit "open browser" operations
         retain the foreground default.
         """
         retain = (

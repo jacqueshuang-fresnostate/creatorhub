@@ -16,15 +16,15 @@ SITE_BASE = "https://3441293738.github.io/creatorhub"
 REPO_URL = "https://github.com/3441293738/creatorhub"
 OG_IMAGE_URL = f"{SITE_BASE}/social-preview.png"
 SOCIAL_PREVIEW_SRC = ROOT / "assets" / "social-preview.png"
-HOME_TITLE = "CreatorHub · 本地优先 11 平台 AI 创作与矩阵运营工作台（在线体验）"
+HOME_TITLE = "J-hub · 本地优先 11 平台 AI 创作与矩阵运营工作台（在线体验）"
 HOME_DESCRIPTION = (
-    "CreatorHub 本地优先 11 平台 AI 创作与矩阵运营工作台在线预览：支持抖音、小红书、海外小红书(RedNote)、"
+    "J-hub 本地优先 11 平台 AI 创作与矩阵运营工作台在线预览：支持抖音、小红书、海外小红书(RedNote)、"
     "快手、视频号、哔哩哔哩、TikTok、Instagram、X (Twitter)、Facebook、YouTube 的采集监控、推荐流选题、"
     "作品增长预警、文案提取与 AI 拆解、AI 视频二创无限画布、矩阵群发、AdsPower 托管与 MCP。"
 )
-GUIDE_TITLE = "使用指南 · CreatorHub — 本地优先 11 平台 AI 创作与矩阵运营工作台"
+GUIDE_TITLE = "使用指南 · J-hub — 本地优先 11 平台 AI 创作与矩阵运营工作台"
 GUIDE_DESCRIPTION = (
-    "CreatorHub 使用指南与功能手册：覆盖抖音、小红书、海外小红书、快手、视频号、TikTok、哔哩哔哩、"
+    "J-hub 使用指南与功能手册：覆盖抖音、小红书、海外小红书、快手、视频号、TikTok、哔哩哔哩、"
     "Instagram、X (Twitter)、Facebook、YouTube 十一大平台的账号矩阵与 AdsPower 托管、关键词与推荐流采集、"
     "作品增长监控预警、文案提取与 AI 拆解、AI 视频二创无限画布、矩阵群发、飞书/Webhook 通知及 MCP。"
 )
@@ -54,7 +54,7 @@ def _seo_head_tags(
     tags.extend([
         f'<link rel="canonical" href="{escape(canonical_url, quote=True)}">',
         f'<meta property="og:type" content="{escape(og_type, quote=True)}">',
-        '<meta property="og:site_name" content="CreatorHub">',
+        '<meta property="og:site_name" content="J-hub">',
         '<meta property="og:locale" content="zh_CN">',
         f'<meta property="og:title" content="{escape(title, quote=True)}">',
         f'<meta property="og:description" content="{escape(description, quote=True)}">',
@@ -111,7 +111,9 @@ def build_guide(destination: Path) -> list[str]:
     """Publish only explicitly approved public docs and sanitized screenshots."""
     destination.mkdir(parents=True, exist_ok=True)
     shutil.copy2(GUIDE / "guide.css", destination / "guide.css")
+    shutil.copy2(SOURCE / "j-hub.svg", destination / "j-hub.svg")
     guide_html = (GUIDE / "index.html").read_text(encoding="utf-8")
+    guide_html = guide_html.replace("../app/web/glasswork.", "../glasswork.")
     guide_seo = _seo_head_tags(
         title=GUIDE_TITLE,
         description=GUIDE_DESCRIPTION,
@@ -126,7 +128,7 @@ def build_guide(destination: Path) -> list[str]:
             "inLanguage": "zh-CN",
             "url": f"{SITE_BASE}/guide/",
             "image": OG_IMAGE_URL,
-            "isPartOf": {"@type": "WebSite", "name": "CreatorHub", "url": f"{SITE_BASE}/"},
+            "isPartOf": {"@type": "WebSite", "name": "J-hub", "url": f"{SITE_BASE}/"},
         },
     )
     (destination / "index.html").write_text(_inject_before_head_close(guide_html, guide_seo), encoding="utf-8")
@@ -151,7 +153,7 @@ def build_guide(destination: Path) -> list[str]:
         limits = ''.join(f'<li>{escape(item)}</li>' for item in platform['limits'])
         toc = ''.join(f'<a href="#{escape(item["anchor"])}">{escape(item["title"])}</a>' for item in platform['features'])
         name = escape(platform['name'])
-        page_title = f"{platform['name']}使用指南 · CreatorHub"
+        page_title = f"{platform['name']}使用指南 · J-hub"
         page_desc = platform["intro"]
         page_canonical = f"{SITE_BASE}/guide/{slug}/"
         platform_seo = _seo_head_tags(
@@ -174,8 +176,9 @@ def build_guide(destination: Path) -> list[str]:
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(page_title)}</title>
 <meta name="description" content="{escape(page_desc, quote=True)}">
 {platform_seo}
-<link rel="stylesheet" href="../guide.css"></head><body>
-<a class="skip" href="#main">跳到正文</a><header class="topbar"><a class="brand" href="../">CreatorHub <span>使用指南</span></a><nav aria-label="平台指南">{links}</nav></header>
+<link rel="stylesheet" href="../guide.css"><link rel="stylesheet" href="../../glasswork.css">
+<script defer src="../../glasswork.js"></script></head><body>
+<a class="skip" href="#main">跳到正文</a><header class="topbar" data-glasswork><a class="brand" href="../">J-hub <span>使用指南</span></a><nav aria-label="平台指南">{links}</nav></header>
 <div class="layout"><aside><nav class="toc" aria-label="本页目录"><p>{name}入门</p><a href="#start">登录与第一个任务</a>{toc}<p>通用帮助</p><a href="../#matrix">全平台矩阵与汇总</a><a href="../#feed-collections">首页推荐流采集</a><a href="../#growth-monitor">作品增长监控预警</a><a href="../#transcripts">视频/图文文案提取</a><a href="../#remix">视频二创与 AI 无限画布</a><a href="../#install">安装与启动</a><a href="../#notifications">通知与 Webhook</a><a href="../#queue">任务队列与风控</a><a href="../#browser-environment">浏览器与 AdsPower</a><a href="../#ai-agent">AI 助手与 MCP</a><a href="../#backup">更新与备份</a><a href="../#faq">常见问题</a><a href="https://creatorhub-help.chatgpt666.com/" target="_blank" rel="noopener noreferrer">在线 AI 诊断 ↗</a><a href="../">全部功能手册</a></nav></aside>
 <main id="main"><section id="start"><div class="eyebrow">PLATFORM GUIDE</div><h1>{name}使用指南</h1><p class="lead">{escape(platform['intro'])}</p>
 <div class="note">真实操作需要本地运行。还没装好？先看<a href="../#install">安装教程</a>。</div>
@@ -198,7 +201,7 @@ def build(destination: Path) -> None:
     html = (SOURCE / "index.html").read_text(encoding="utf-8")
     html = html.replace('data-guide-base="https://3441293738.github.io/creatorhub/guide/"',
                         'data-guide-base="./guide/" data-preview="true"')
-    html = html.replace("<title>CreatorHub</title>", f"<title>{escape(HOME_TITLE)}</title>", 1)
+    html = html.replace("<title>J-hub</title>", f"<title>{escape(HOME_TITLE)}</title>", 1)
     home_seo = _seo_head_tags(
         title=HOME_TITLE,
         description=HOME_DESCRIPTION,
@@ -208,7 +211,7 @@ def build(destination: Path) -> None:
         json_ld={
             "@context": "https://schema.org",
             "@type": "SoftwareApplication",
-            "name": "CreatorHub",
+            "name": "J-hub",
             "applicationCategory": "MultimediaApplication",
             "operatingSystem": "Windows, macOS, Linux",
             "description": HOME_DESCRIPTION,
@@ -228,10 +231,12 @@ def build(destination: Path) -> None:
         raise RuntimeError("app script marker not found in app/web/index.html")
     html = html.replace(marker, replacement)
     # Early theme boot, shared tokens and shell interactions also work on Pages.
-    for asset in ("appearance.js", "appearance.css", "engine-settings.js", "workspace-ui.js", "workbench.js", "workbench.css", "agent.css", "workbench.js.LEGAL.txt", "workbench-licenses.txt"):
+    for asset in ("j-hub.svg", "appearance.js", "appearance.css", "engine-settings.js", "workspace-ui.js", "workbench.js", "workbench.css", "agent.css", "studio.css", "workbench.js.LEGAL.txt", "workbench-licenses.txt", "glasswork.css", "glasswork.js", "glasswork-LICENSE.txt"):
         html = html.replace(f"/static/{asset}", f"./{asset}")
         shutil.copy2(SOURCE / asset, destination / asset)
     (destination / "index.html").write_text(html, encoding="utf-8")
+    (destination / "covers").mkdir(exist_ok=True)
+    shutil.copy2(SOURCE / "covers/coast.webp", destination / "covers/coast.webp")
     shutil.copy2(SOURCE / "app.js", destination / "app.js")
     shutil.copy2(PREVIEW / "demo-api.js", destination / "demo-api.js")
     announcements_file = ROOT / "app" / "announcements.json"

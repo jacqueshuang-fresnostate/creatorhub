@@ -20,7 +20,7 @@ from desktop.update_network import (UpdateHTTPError, UpdateNetworkError, mask_pr
 from desktop.update_policy import PROXY_MODES, UpdatePolicy
 from desktop.platform_support import platform_tag
 
-REPOSITORY = "3441293738/creatorhub"
+REPOSITORY = "jacqueshuang-fresnostate/creatorhub"
 RELEASES_URL = f"https://github.com/{REPOSITORY}/releases"
 LATEST_WEB_URL = f"{RELEASES_URL}/latest"
 ATOM_URL = f"{RELEASES_URL}.atom"
@@ -47,7 +47,7 @@ def allowed_download_url(url):
 def open_asset(url, offset=0, *, proxy_mode="auto", proxy_url=""):
     if not allowed_download_url(url):
         raise ValueError("更新下载地址校验失败。")
-    headers = {"User-Agent": "CreatorHub-Desktop-Updater", "Accept": "application/octet-stream",
+    headers = {"User-Agent": "J-hub-Desktop-Updater", "Accept": "application/octet-stream",
                "Accept-Encoding": "identity"}
     if offset:
         headers["Range"] = f"bytes={offset}-"
@@ -142,7 +142,7 @@ def release_info(data, current):
     version = tag.removeprefix("v")
     target = platform_tag()
     windows = target == "windows-x64"
-    asset_name = f"CreatorHub-Setup-{version}-{target}.{'exe' if windows else 'dmg'}"
+    asset_name = f"J-hub-Setup-{version}-{target}.{'exe' if windows else 'dmg'}"
     download_url = f"{RELEASES_URL}/download/{quote(tag, safe='')}/{asset_name}"
     asset = next((a for a in data.get("assets", []) if isinstance(a, dict)
                   and a.get("name") == asset_name and a.get("state") == "uploaded"
@@ -196,7 +196,7 @@ def _fetch_atom_metadata(tag, *, proxy_mode="auto", proxy_url=""):
     try:
         _, _, body, _, _ = request_url(
             ATOM_URL,
-            headers={"User-Agent": "CreatorHub-Desktop-Update-Checker", "Accept": "application/atom+xml"},
+            headers={"User-Agent": "J-hub-Desktop-Update-Checker", "Accept": "application/atom+xml"},
             max_bytes=MAX_ATOM_SIZE,
             connect_timeout=8.0,
             read_timeout=10.0,
@@ -228,7 +228,7 @@ def _head_release_asset(tag, name, digest, limit, *, proxy_mode="auto", proxy_ur
         status, headers, _, _, _ = request_url(
             url,
             method="HEAD",
-            headers={"User-Agent": "CreatorHub-Desktop-Update-Checker", "Accept-Encoding": "identity"},
+            headers={"User-Agent": "J-hub-Desktop-Update-Checker", "Accept-Encoding": "identity"},
             max_bytes=0,
             connect_timeout=10.0,
             read_timeout=15.0,
@@ -259,7 +259,7 @@ def _fetch_release_via_web(current, *, proxy_mode="auto", proxy_url="", trace=No
     """
     status, headers, body, _, meta = request_url(
         LATEST_WEB_URL,
-        headers={"Accept": "application/json", "User-Agent": "CreatorHub-Desktop-Update-Checker"},
+        headers={"Accept": "application/json", "User-Agent": "J-hub-Desktop-Update-Checker"},
         max_bytes=256 * 1024,
         connect_timeout=10.0,
         read_timeout=15.0,
@@ -294,7 +294,7 @@ def _fetch_release_via_web(current, *, proxy_mode="auto", proxy_url="", trace=No
     version = tag.removeprefix("v")
     target = platform_tag()
     windows = target == "windows-x64"
-    asset_name = f"CreatorHub-Setup-{version}-{target}.{'exe' if windows else 'dmg'}"
+    asset_name = f"J-hub-Setup-{version}-{target}.{'exe' if windows else 'dmg'}"
     checksum_name = "SHA256.txt" if windows else f"SHA256-{target}.txt"
     checksum_url = f"{RELEASES_URL}/download/{quote(tag, safe='')}/{checksum_name}"
 
@@ -359,7 +359,7 @@ def fetch_release(current, *, proxy_mode="auto", proxy_url="", trace=None):
             API_URL,
             headers={
                 "Accept": "application/vnd.github+json",
-                "User-Agent": "CreatorHub-Desktop-Update-Checker",
+                "User-Agent": "J-hub-Desktop-Update-Checker",
                 "X-GitHub-Api-Version": "2026-03-10",
             },
             max_bytes=1024 * 1024,

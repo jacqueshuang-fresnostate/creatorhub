@@ -20,8 +20,8 @@ export function Sheet({ open, onOpenChange, title, description, children, onRetu
         event.preventDefault(); onReturnFocus?.();
       }} onInteractOutside={event => event.preventDefault()}
         onEscapeKeyDown={event => {
-          // Escape dismisses the innermost existing select/date popup first.
-          if (document.querySelector('.wb-sheet .cs-panel,.wb-sheet .dt-panel')) event.preventDefault();
+          // Escape dismisses the innermost picker before closing its sheet.
+          if (document.querySelector('.wb-sheet :is(.cs-panel,.dt-panel,.meta-combo.open)')) event.preventDefault();
         }}>
         <div className="wb-sheet-heading">
           <div><Dialog.Title className="wb-sheet-title">{content.title}</Dialog.Title>
@@ -61,7 +61,7 @@ export function ActionMenu({ buttons, label = "更多操作", onOpenChange, trig
   const trigger = useRef(null), actionPending = useRef(false);
   return <Menu.Root modal={false} onOpenChange={value => { setOpen(value); if (value) actionPending.current = false; onOpenChange?.(value); }}>
     <Menu.Trigger ref={trigger} className={`ghost sm wb-more ${icon === "plus" ? "wb-add-account" : ""}`} aria-label={label}><Icon name={icon} /><span>{triggerLabel}</span>{icon === "plus" && <Icon name="chevron" className="wb-trigger-chevron" />}</Menu.Trigger>
-    <Menu.Portal><Menu.Content className="wb-menu" inert={!open || undefined} sideOffset={6} align="end" collisionPadding={12}
+    <Menu.Portal><Menu.Content className="wb-menu" data-glasswork="" inert={!open || undefined} sideOffset={6} align="end" collisionPadding={12}
       onCloseAutoFocus={event => { if (actionPending.current) event.preventDefault(); }}>
       <Menu.Label className="wb-menu-label">{heading}</Menu.Label>
       {buttons.map((button, index) => <React.Fragment key={index}>
@@ -124,7 +124,7 @@ export function SelectBox({
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
-          className="wb-menu mx-select-menu"
+          className="wb-menu mx-select-menu" data-glasswork=""
           inert={!open || undefined}
           sideOffset={5}
           align="start"

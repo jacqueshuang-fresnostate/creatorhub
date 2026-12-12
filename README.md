@@ -1,43 +1,32 @@
-<h1 align="center">CreatorHub</h1>
+<h1 align="center">J-hub</h1>
 
 <p align="center">
   <strong>简体中文</strong> · <a href="README_EN.md">English</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/3441293738/creatorhub/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/3441293738/creatorhub?style=flat-square&color=fe2c55"></a>
-  <a href="https://github.com/3441293738/creatorhub/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/3441293738/creatorhub?style=flat-square&color=f59e0b"></a>
-  <a href="#平台能力"><img alt="11 Platforms" src="https://img.shields.io/badge/Platforms-11%20Global%20%26%20CN-06b6d4?style=flat-square"></a>
-  <a href="https://github.com/3441293738/creatorhub/releases/latest"><img alt="Windows Installer" src="https://img.shields.io/badge/Desktop-Windows%20x64%20%7C%20macOS%20%7C%20Linux-10b981?style=flat-square"></a>
-  <a href="https://3441293738.github.io/creatorhub/guide/#ai-agent"><img alt="MCP Server" src="https://img.shields.io/badge/AI%20%26%20MCP-Ready-7c3aed?style=flat-square"></a>
-</p>
+> 基于 [CreatorHub](https://github.com/3441293738/creatorhub) 的个人定制版，保留上游署名、[许可协议](LICENSE)及原有数据目录。此版本非上游官方发行。商业使用须取得书面确认；向第三方提供商业 SaaS、云托管或改名分发须另获明确书面许可。
+
+**[1Panel 部署指南](docker/README.md)** · [会员系统编排](docker-compose.saas.yml) · [单机编排](docker-compose.yml) · [GitHub Actions 构建镜像](.github/workflows/docker-images.yml)
 
 <p align="center">
   本地优先的 11 平台 AI 创作与矩阵运营工作台，支持 <strong>抖音 / 小红书 / 海外小红书 (RedNote) / 快手 / 视频号 / 哔哩哔哩 / TikTok / Instagram / X (Twitter) / Facebook / YouTube</strong>。
 </p>
 
 <p align="center">
-  <a href="https://3441293738.github.io/creatorhub/">在线预览</a> ·
+  <a href="https://3441293738.github.io/creatorhub/">上游在线预览</a> ·
   <a href="#核心能力">核心能力</a> ·
   <a href="#平台能力">平台能力</a> ·
   <a href="https://3441293738.github.io/creatorhub/guide/">使用指南</a> ·
   <a href="https://creatorhub-help.chatgpt666.com/">AI 故障诊断</a> ·
-  <a href="https://github.com/3441293738/creatorhub/releases/latest">下载安装</a> ·
+  <a href="https://github.com/3441293738/creatorhub/releases/latest">上游安装版</a> ·
   <a href="#赞助商">赞助商</a> ·
   <a href="#赞赏与交流">赞赏与交流</a> ·
   <a href="#授权说明">授权说明</a>
 </p>
 
-<p align="center">
-  <a href="https://3441293738.github.io/creatorhub/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/hero-banner-dark.svg">
-      <img alt="CreatorHub 本地优先 11 平台 AI 创作与矩阵运营工作台架构预览" src="assets/hero-banner.svg" width="100%">
-    </picture>
-  </a>
-</p>
+![J-hub 全平台工作台（演示数据）](assets/screenshots/j-hub.png)
 
-一站打通**多平台账号矩阵与 AdsPower 指纹托管**、**关键词与首页个性化推荐流采集**、**主页作品 / 评论 / 弹幕监控与爆款增长预警**、**三层视频图文文案提取与 AI 爆款拆解**、**节点式 AI 生图生视频无限画布与视频二创工坊**、**跨平台错峰矩阵群发与私信互动**，以及**内置流式 AI 助手与本地 MCP Server**。账号登录态、SQLite 数据库与媒体文件 100% 保存在本机，各平台详细能力以[使用指南](https://3441293738.github.io/creatorhub/guide/#welcome)为准。
+一站打通**多平台账号矩阵与 AdsPower 指纹托管**、**关键词与首页个性化推荐流采集**、**主页作品 / 评论 / 弹幕监控与爆款增长预警**、**三层视频图文文案提取与 AI 爆款拆解**、**节点式 AI 生图生视频无限画布与视频二创工坊**、**跨平台错峰矩阵群发与私信互动**，以及**内置流式 AI 助手与本地 MCP Server**。账号登录态、SQLite 数据库和媒体文件保存在运行工作台的设备或对应容器数据卷中，各平台详细能力以[使用指南](https://3441293738.github.io/creatorhub/guide/#welcome)为准。
 
 > 在线预览使用脱敏示例数据，仅展示界面与交互；真实登录、采集、下载、二创和发布需要在本地运行。
 
@@ -72,7 +61,19 @@
 
 ## 快速开始
 
-### Windows 安装版（推荐）
+### J-hub 容器版（1Panel）
+
+1. 在私有仓库 **Actions → Docker images** 选择 `main` 运行。成功后会发布同版本的应用和迁移镜像：`ghcr.io/jacqueshuang-fresnostate/j-hub:latest`、`ghcr.io/jacqueshuang-fresnostate/j-hub-flyway:latest`（其他仓库所有者请同时替换两处路径）。
+2. 在 1Panel 登录私有 GHCR，进入「容器 → 编排 → 创建编排 → 编辑器」，粘贴 [SaaS 编排](docker-compose.saas.yml) 或 [单机编排](docker-compose.yml)。两者默认均只监听服务器 `127.0.0.1:18080`。
+3. SaaS 版在 `gateway` 终端读取 `cat /var/lib/jhub/initial-admin-password`，在 `http://localhost:18080/admin` 用 `admin` 登录，首次改密后可发放邀请码或直接创建会员。单机版在 `j-hub` 终端读取 `cat /var/lib/jhub/access-password`。远程使用 SSH 隧道，具体步骤、HTTPS 与安全边界见[部署说明](docker/README.md)。
+
+会员和管理员使用**同一个站点**。会员在 `/` 登录，进入 `/member` 查看套餐、用量和订单，再进入 `/workspace`。管理员在 `/admin` 管理会员、邀请码、赠送权益、收款和审计。在「会员方案」（`/admin/plans`）可修改三档套餐的名称、价格和额度，保存后即可生效。默认配备两个隔离工作台，满员后新会员可注册登录但需等候分配，不能下单。扩容无需添加 DNS 记录。
+
+会员版内置 **MySQL 8.4**，将账号、订阅、订单、计量与审计持久化到 `mysql-data` 卷。**Flyway** 在网关启动前[建表并初始化套餐与管理员](saas/migrations)，密码随机生成。升级旧版前先停机备份、保留编排名和所有卷，首次启动会迁入旧会员库，需重新登录。个人工作台的内容库仍独立使用 SQLite。
+
+[登录页](assets/screenshots/saas-login.jpg) · [会员中心示例](assets/screenshots/saas-member.png) · [管理后台示例](assets/screenshots/saas-console.png) · [SMTP、动态口令、银行转账、Stripe、扩容和备份恢复配置](docker/README.md)。会员套餐按 30 天预付，不自动扣款。默认未开启公开注册和收款，对外运营前还需取得授权、配置安全策略并完成真实环境验收。
+
+### 上游 Windows 安装版（不含 J-hub 改动）
 
 1. 在 [Releases](https://github.com/3441293738/creatorhub/releases/latest) 的 Assets 中下载 `CreatorHub-Setup-版本-windows-x64.exe`。
 2. 双击运行安装向导，可保持默认位置或自由选择其他磁盘目录（如 `D:\CreatorHub`）安装，完成后通过快捷方式启动。
@@ -85,8 +86,8 @@
 准备 Python 3.10+ 和桌面环境，其他依赖与平台要求见[安装指南](https://3441293738.github.io/creatorhub/guide/#install)。
 
 ```bash
-git clone https://github.com/3441293738/creatorhub.git
-cd creatorhub
+git clone https://github.com/jacqueshuang-fresnostate/creatorhub.git J-hub
+cd J-hub
 ```
 
 Windows：

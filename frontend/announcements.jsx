@@ -400,7 +400,7 @@ export function AnnouncementCenter() {
         <Dialog.Content className="wb-announcement" aria-describedby="wb-ann-desc">
           <div className="wb-ann-head">
             <div className="wb-ann-eyebrow-row">
-              <span className="wb-ann-eyebrow">CREATORHUB · 官方公告</span>
+              <span className="wb-ann-eyebrow">J-hub · CreatorHub 上游公告</span>
               {versionBadge && <span className="wb-ann-meta-pill">{versionBadge}</span>}
               <span className="wb-ann-meta-pill is-subtle">{sourceBadgeLabel(feed, demo)}</span>
             </div>

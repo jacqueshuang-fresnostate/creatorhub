@@ -99,8 +99,14 @@ function enhanceMetaControl(input, kind) {
   arrow.innerHTML = '<path d="m6 9 6 6 6-6"/>';
   const panel = document.createElement("div");
   panel.className = "meta-combo-panel";
+  panel.dataset.glasswork = "";
   panel.hidden = true;
   panel.setAttribute("role", "listbox");
+  panel.id = `meta-options-${input.id || Math.random().toString(36).slice(2)}`;
+  query.setAttribute("role", "combobox");
+  query.setAttribute("aria-controls", panel.id);
+  query.setAttribute("aria-expanded", "false");
+  query.setAttribute("aria-autocomplete", "list");
   if (kind === "tags") panel.setAttribute("aria-multiselectable", "true");
   box.appendChild(query);
   wrap.appendChild(box);
@@ -155,6 +161,8 @@ function enhanceMetaControl(input, kind) {
     option.type = "button";
     option.className = "meta-combo-opt" + (isSelected ? " selected" : "") + (create ? " create" : "");
     option.setAttribute("role", "option");
+    option.tabIndex = -1;
+    option.id = `${panel.id}-${panel.childElementCount}`;
     option.setAttribute("aria-selected", isSelected ? "true" : "false");
     const mark = document.createElement("span");
     mark.className = "mark";
@@ -167,6 +175,7 @@ function enhanceMetaControl(input, kind) {
     panel.appendChild(option);
   }
   function renderPanel() {
+    query.removeAttribute("aria-activedescendant");
     panel.innerHTML = "";
     const rawQuery = query.value.trim();
     const needle = (kind === "group" && rawQuery === selected)
@@ -197,10 +206,13 @@ function enhanceMetaControl(input, kind) {
     OPEN_META_COMBO = control;
     renderPanel();
     panel.hidden = false;
+    query.setAttribute("aria-expanded", "true");
     wrap.classList.add("open");
   }
   function close() {
     panel.hidden = true;
+    query.setAttribute("aria-expanded", "false");
+    query.removeAttribute("aria-activedescendant");
     wrap.classList.remove("open");
     if (OPEN_META_COMBO === control) OPEN_META_COMBO = null;
   }
@@ -243,17 +255,35 @@ function enhanceMetaControl(input, kind) {
     open();
   });
   query.addEventListener("keydown", event => {
-    if (event.key === "Enter") {
+    if (event.isComposing) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (panel.hidden) open();
+      const options = [...panel.querySelectorAll(".meta-combo-opt")];
+      if (!options.length) return;
+      const current = panel.querySelector(".active");
+      const index = current ? options.indexOf(current) : event.key === "ArrowDown" ? -1 : 0;
+      const next = options[(index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length];
+      current?.classList.remove("active");
+      next.classList.add("active");
+      query.setAttribute("aria-activedescendant", next.id);
+      next.scrollIntoView({block: "nearest"});
+    } else if (event.key === "Enter") {
       event.preventDefault(); event.stopPropagation();
+      const active = !panel.hidden && panel.querySelector(".active");
+      if (active) { active.click(); return; }
       const raw = query.value.trim();
       if (raw) choose(raw, true);
       else if (kind === "group") close();
     } else if (event.key === "Backspace" && kind === "tags" && !query.value && selected.length) {
       selected.pop(); syncHidden(); renderTokens(); renderPanel();
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && !panel.hidden) {
+      event.preventDefault(); event.stopPropagation();
       close();
     }
   });
+  query.addEventListener("blur", close);
+  query.addEventListener("click", () => { if (panel.hidden) open(); });
   box.addEventListener("mousedown", event => {
     if (event.target !== query && !event.target.closest(".meta-token button")) {
       event.preventDefault(); query.focus(); open();

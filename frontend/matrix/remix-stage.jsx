@@ -950,7 +950,7 @@ export function RemixStage({
             <div className="rx-carousel-viewer">
               <img src={carouselUrls[Math.min(carouselIdx, carouselUrls.length - 1)]} alt={`图文卡 ${carouselIdx + 1}`} />
               {carouselUrls.length > 1 && (
-                <div className="rx-carousel-nav">
+                <div className="rx-carousel-nav" data-glasswork="">
                   <button type="button" className="ghost sm" disabled={carouselIdx <= 0} onClick={() => setCarouselIdx(i => Math.max(0, i - 1))}>
                     <Icon name="prev" />
                   </button>

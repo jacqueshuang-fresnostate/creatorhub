@@ -251,8 +251,8 @@
     { key: "work_growth", label: "作品增长预警", desc: "监控作品播放量、点赞量达到目标或增长激增时预警" },
   ];
   const demoNotificationChannels = [
-    { id: 92, name: "飞书运营告警群（示例）", type: "feishu", enabled: true, events: ["account_invalid", "publish_fail", "publish_ok"], config: { webhook: "********", msg_type: "interactive", header_color: "auto", keyword: "CreatorHub" }, summary_tags: ["交互卡片", "关键词", "自动配色"], last_status: "ok", last_error: "", last_sent_at: iso(1800) + "Z", created_at: iso(86400) + "Z", updated_at: iso(1800) + "Z" },
-    { id: 91, name: "演示 Bark 推送", type: "bark", enabled: true, events: ["*"], config: { key: "********", server: "https://api.day.app", group: "CreatorHub" }, summary_tags: ["分组: CreatorHub"], last_status: "ok", last_error: "", last_sent_at: iso(3600) + "Z", created_at: iso(172800) + "Z", updated_at: iso(3600) + "Z" },
+    { id: 92, name: "飞书运营告警群（示例）", type: "feishu", enabled: true, events: ["account_invalid", "publish_fail", "publish_ok"], config: { webhook: "********", msg_type: "interactive", header_color: "auto", keyword: "J-hub" }, summary_tags: ["交互卡片", "关键词", "自动配色"], last_status: "ok", last_error: "", last_sent_at: iso(1800) + "Z", created_at: iso(86400) + "Z", updated_at: iso(1800) + "Z" },
+    { id: 91, name: "演示 Bark 推送", type: "bark", enabled: true, events: ["*"], config: { key: "********", server: "https://api.day.app", group: "J-hub" }, summary_tags: ["分组: J-hub"], last_status: "ok", last_error: "", last_sent_at: iso(3600) + "Z", created_at: iso(172800) + "Z", updated_at: iso(3600) + "Z" },
   ];
   const demoNotificationHistory = [
     { id: 501, channel_id: 92, channel_name: "飞书运营告警群（示例）", channel_type: "feishu", event_type: "publish_ok", event_label: "发布成功 / 存草稿", title: "发布完成 · 抖音", body_preview: "示例账号 A 已完成作品发布（示例推送记录）", ok: true, detail: "飞书卡片发送成功", latency_ms: 186, created_at: iso(1800) + "Z" },
@@ -710,12 +710,25 @@
     };
   }
 
+  // Self-contained illustrations: no real customer media and no remote requests.
+  function demoCover(platform, index) {
+    const palette = [
+      ["#ffba80", "#f66c70", "#753e6f", "#392c56"], ["#88d3ff", "#eddfba", "#4e8a9b", "#214a66"],
+      ["#f9db92", "#ed996c", "#b67052", "#3c4766"], ["#647ed7", "#eeabbd", "#585579", "#2c325e"],
+    ];
+    const [sky, horizon, far, near] = palette[(platformAccount(platform).id + index) % palette.length];
+    const scene = index ? '<path d="M0 126h22V88h25v17h10V71h23v62h13V94h32v16h22V76h24V62h24v70h45v52H0z"/>'
+      : '<path d="m0 135 45-61 31 34 32-52 72 74 60-42v110H0z"/>';
+    const art = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="${sky}"/><stop offset=".75" stop-color="${horizon}"/></linearGradient></defs><path fill="url(#s)" d="M0 0h240v180H0z"/><circle cx="${index ? 71 : 169}" cy="65" r="26" fill="#fff6d9"/><g fill="${far}">${scene}</g><path d="M0 121Q41 105 104 145T240 115v65H0Z" fill="${near}"/><path d="m98 36 7 3 6-5m7 10 8 2 6-5" stroke="${near}" fill="none"/></svg>`;
+    return "data:image/svg+xml," + encodeURIComponent(art);
+  }
+
   function contents(platform) {
     const isXhs = platform === "xhs";
     return [
       { id: 101, target_id: 11, platform, aweme_id: "DEMO_WORK_001", desc: isXhs ? "周末城市漫游路线分享" : "把普通的一天剪成一段小电影", media_type: isXhs ? "images" : "video", quality: isXhs ? "" : "1080P", create_time: now - 3600, like_count: 328, duration: isXhs ? 0 : 42, download_status: "done", local_path: "data/media/demo/work-001.mp4", cover_url: "" },
       { id: 102, target_id: 11, platform, aweme_id: "DEMO_WORK_002", desc: isXhs ? "高效整理素材的五个习惯" : "镜头里的夏日城市与晚风", media_type: "video", quality: "1080P", create_time: now - 10800, like_count: 186, duration: 35, download_status: "done", local_path: "data/media/demo/work-002.mp4", cover_url: "" },
-    ].map((row, index) => ({ ...row, captured_at: iso(900 + index * 600) + "Z",
+    ].map((row, index) => ({ ...row, cover_url: demoCover(platform, index), captured_at: iso(900 + index * 600) + "Z",
       source: {id:11, platform, name:`重点内容源 · ${monitoredName[platform]}`, target_kind:"creator", deleted:false} }));
   }
 
@@ -837,7 +850,11 @@
 
   function series() {
     const days = [];
-    for (let index = 6; index >= 0; index -= 1) days.push(new Date(Date.now() - index * 86400000).toISOString().slice(0, 10));
+    for (let index = 6; index >= 0; index -= 1) {
+      const day = new Date();
+      day.setDate(day.getDate() - index);
+      days.push([day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, "0")).join("-"));
+    }
     return { days, contents: [3, 5, 4, 8, 6, 10, 7], comments: [5, 8, 6, 12, 9, 15, 11] };
   }
 
@@ -1419,7 +1436,14 @@
         };
       });
       const s7 = series();
-      const hot = ["douyin", "xhs", "bilibili", "instagram"].flatMap(pf => contents(pf).slice(0, 2).map(c => ({
+      const scope = url.searchParams.get("platform") || "all";
+      const selected = strip.filter(row => scope === "all" || row.platform === scope);
+      const sum = key => selected.reduce((acc, item) => acc + item[key], 0);
+      const trend = (values, key) => values.map(v => Math.round(v * sum(key) / values.at(-1)));
+      const todayWorks = trend(s7.contents, "today_contents");
+      const todayComments = trend(s7.comments, "today_comments");
+      const featured = scope === "all" ? ["douyin", "xhs", "bilibili", "instagram"] : [scope];
+      const hot = featured.flatMap(pf => contents(pf).slice(0, 2).map(c => ({
         uid: `monitor:${pf}-${c.id}`, source_kind: "monitor", id: c.id, platform: pf,
         aweme_id: c.aweme_id, desc: c.desc, cover_url: c.cover_url || "", media_type: c.media_type,
         like_count: c.like_count, comment_count: c.comment_count || 26, author_name: "示例监控源",
@@ -1427,13 +1451,19 @@
         create_time: c.create_time, captured_at: c.captured_at,
       })));
       return {
-        scope: url.searchParams.get("platform") || "all",
-        platform_strip: strip,
-        alerts: { invalid_accounts: 0, proxy_issues: 0, shared_proxy_accounts: 0, risk_accounts: 0, no_proxy_accounts: 0, unread_dm: 3, failed_tasks: 0, blocked_tasks: 0, active_tasks: 1, pending_reviews: 0, abnormal_works: 0 },
-        totals: { accounts: accounts.length, active_accounts: accounts.length, followers: accounts.length * 1680, fans_delta: 186, monitors: 8, contents_total: 42, downloaded_total: 28, comments_total: 310, own_works_total: 24, today_contents: 19, today_comments: 64 },
-        series_7d: { days: s7.days, contents: s7.contents, comments: s7.comments, publishes: [1, 2, 1, 3, 2, 4, 3] },
+        scope, platform_strip: strip,
+        alerts: { invalid_accounts: 0, proxy_issues: 0, shared_proxy_accounts: 0, risk_accounts: 0, no_proxy_accounts: 0,
+          unread_dm: sum("unread_dm"), active_tasks: sum("active_tasks"), failed_tasks: 0, blocked_tasks: 0, pending_reviews: 0, abnormal_works: 0 },
+        totals: { accounts: sum("accounts_total"), active_accounts: sum("accounts_active"), followers: sum("followers_total"),
+          fans_delta: sum("fans_delta"), monitors: sum("monitors_enabled"), contents_total: selected.length * 62,
+          downloaded_total: selected.length * 38, comments_total: selected.length * 310,
+          own_works_total: selected.reduce((total, row) => total + platformAccount(row.platform).aweme_count, 0),
+          today_contents: sum("today_contents"), today_comments: sum("today_comments") },
+        series_7d: { days: s7.days, contents: todayWorks, comments: todayComments, publishes: [1, 2, 1, 3, 2, 4, 3] },
         hot_contents: hot,
-        schedule_items: publishTasks("douyin").slice(0, 3).map(t => ({ ...t, account_name: "主IP·抖音号", group_name: "户外露营主IP" })),
+        schedule_items: selected.slice(0, 3).flatMap(({platform}, i) => publishTasks(platform).map(t => ({
+          ...t, id: t.id + i, account_name: platformAccount(platform).nickname, group_name: "户外露营主IP",
+        }))),
       };
     }
     if (path === "/api/matrix/accounts") {
@@ -1967,7 +1997,7 @@
     const url = new URL(raw || "", window.location.href);
     if (!url.pathname.startsWith("/api/")) return realFetch(input, init);
     if (url.pathname.startsWith("/api/agent/") && (init?.method || "GET").toUpperCase() !== "GET") {
-      return new Response(JSON.stringify({detail:"静态演示不连接模型、不保存密钥。请在本地运行 CreatorHub 后使用 AI 助手。"}), {status:403, headers:{"Content-Type":"application/json"}});
+      return new Response(JSON.stringify({detail:"静态演示不连接模型、不保存密钥。请在本地运行 J-hub 后使用 AI 助手。"}), {status:403, headers:{"Content-Type":"application/json"}});
     }
     await new Promise((resolve) => setTimeout(resolve, 90));
     const method = String((init && init.method) || "GET").toUpperCase();
@@ -1981,13 +2011,13 @@
       )
     ) {
       const filename = url.pathname.includes("/collections/")
-        ? "creatorhub_keyword_collection_demo.xlsx"
+        ? "j-hub_keyword_collection_demo.xlsx"
         : url.pathname.includes("/feed-works/")
-        ? "creatorhub_feed_works_demo.xlsx"
+        ? "j-hub_feed_works_demo.xlsx"
         : url.pathname.includes("/growth-watches/")
-        ? "creatorhub_growth_report_demo.xlsx"
-        : "creatorhub_share_download_history_demo.xlsx";
-      return new Response("CreatorHub demo Excel export", {
+        ? "j-hub_growth_report_demo.xlsx"
+        : "j-hub_share_download_history_demo.xlsx";
+      return new Response("J-hub demo Excel export", {
         status: 200,
         headers: {
           "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -2001,16 +2031,16 @@
         status: 200,
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": 'attachment; filename="creatorhub_growth_trend_demo.csv"',
+          "Content-Disposition": 'attachment; filename="j-hub_growth_trend_demo.csv"',
         },
       });
     }
     if (method === "POST" && url.pathname === "/api/transcripts/export.xlsx") {
-      return new Response("CreatorHub demo transcripts Excel export", {
+      return new Response("J-hub demo transcripts Excel export", {
         status: 200,
         headers: {
           "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          "Content-Disposition": 'attachment; filename="creatorhub_transcripts_demo.xlsx"',
+          "Content-Disposition": 'attachment; filename="j-hub_transcripts_demo.xlsx"',
         },
       });
     }
@@ -2028,7 +2058,7 @@
         status: 200,
         headers: {
           "Content-Type": picked.mime,
-          "Content-Disposition": `attachment; filename="creatorhub_transcript_demo.${picked.ext}"`,
+          "Content-Disposition": `attachment; filename="j-hub_transcript_demo.${picked.ext}"`,
         },
       });
     }
@@ -2057,7 +2087,7 @@
         status: 200,
         headers: {
           "Content-Type": "application/x-subrip; charset=utf-8",
-          "Content-Disposition": 'attachment; filename="creatorhub_remix_demo.srt"',
+          "Content-Disposition": 'attachment; filename="j-hub_remix_demo.srt"',
         },
       });
     }
@@ -2084,7 +2114,7 @@
       return new Response(JSON.stringify({ ...demoRemixProject }), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } });
     }
     if (url.pathname.startsWith("/api/remix/") && method !== "GET") {
-      return new Response(JSON.stringify({ detail: "在线演示模式仅展示画布排版与分镜编辑交互；真实 FFmpeg 渲染、AI 导演与配音合成请在本地运行 CreatorHub 后使用。" }), { status: 400, headers: { "Content-Type": "application/json; charset=utf-8" } });
+      return new Response(JSON.stringify({ detail: "在线演示模式仅展示画布排版与分镜编辑交互；真实 FFmpeg 渲染、AI 导演与配音合成请在本地运行 J-hub 后使用。" }), { status: 400, headers: { "Content-Type": "application/json; charset=utf-8" } });
     }
     if (method === "PUT" && /^\/api\/transcripts\/\d+$/.test(url.pathname)) {
       let body = {};
@@ -2097,11 +2127,11 @@
       return new Response(JSON.stringify({ ok: true, deleted: tid }), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } });
     }
     if (method === "GET" && url.pathname === "/api/diagnostics/export.zip") {
-      return new Response("CreatorHub sanitized diagnostic bundle (online preview placeholder)", {
+      return new Response("J-hub sanitized diagnostic bundle (online preview placeholder)", {
         status: 200,
         headers: {
           "Content-Type": "application/zip",
-          "Content-Disposition": 'attachment; filename="creatorhub-diagnostics-demo.zip"',
+          "Content-Disposition": 'attachment; filename="j-hub-diagnostics-demo.zip"',
         },
       });
     }
@@ -2112,7 +2142,7 @@
     }
     if (method === "POST" && url.pathname === "/api/diagnostics/report-text") {
       const body = JSON.parse(init.body || "{}");
-      const text = `### CreatorHub 问题排查摘要 (在线演示)\n- **版本/模式**: \`demo\` · 日志级别 \`${demoDiagLevel.toUpperCase()}\`\n` + (body.note ? `- **用户问题描述**: ${body.note}\n` : "") + "- **近期告警**: 账号 #2 触发频控冷却保护 (敏感凭据已自动脱敏)\n";
+      const text = `### J-hub 问题排查摘要 (在线演示)\n- **版本/模式**: \`demo\` · 日志级别 \`${demoDiagLevel.toUpperCase()}\`\n` + (body.note ? `- **用户问题描述**: ${body.note}\n` : "") + "- **近期告警**: 账号 #2 触发频控冷却保护 (敏感凭据已自动脱敏)\n";
       return new Response(JSON.stringify({ ok: true, text }), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } });
     }
     if (method === "POST" && (url.pathname === "/api/diagnostics/open-dir" || url.pathname === "/api/diagnostics/clear-logs")) {
@@ -2236,6 +2266,6 @@
     if (engine) engine.title = "GitHub Pages 静态在线演示 · 使用示例数据";
     if (label) label.textContent = "在线演示";
     const brandSub = document.querySelector(".brand-sub");
-    if (brandSub) brandSub.textContent = "多平台内容工作台 · DEMO";
+    if (brandSub) brandSub.textContent = "演示工作区 · DEMO";
   });
 })();

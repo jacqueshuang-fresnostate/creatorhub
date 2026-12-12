@@ -25,6 +25,7 @@ from app.agent.config import inference_url
 from app.agent.privacy import redact
 from app.agent.streaming import NativeStream, SSEDecoder, StreamError
 from app.ai_copywriting import PLATFORM_LABELS
+from app.saas_policy import debit_ai
 
 from .config import (
     detect_system_proxy_url,
@@ -189,6 +190,7 @@ async def _transcribe_single_chunk(
     language = str(asr_cfg.get("language") or "").strip()
     prompt = str(asr_cfg.get("prompt") or "").strip()
 
+    await debit_ai()
     last_err: TranscriptAsrError | None = None
     for fmt in preferred_formats:
         form_data: dict[str, str] = {"model": model, "response_format": fmt}
@@ -460,6 +462,7 @@ async def _post_multimodal_llm(
         proxy_url=str(route.get("proxy_url") or ""),
         target_url=url,
     )
+    await debit_ai()
     try:
         async with httpx.AsyncClient(**client_kwargs) as client:
             resp = await client.post(url, headers=headers, json=body)

@@ -781,7 +781,7 @@ async function testTranscriptSetup() {
           if (draft.asr_mode === "subtitle_only" || !draft.asr_base_url) {
             res = {
               ok: true,
-              detail: "免语音接口模式无需测 ASR（提示：检测到 Python 后端尚未重启，请重启 CreatorHub 进程以加载最新双链路自检与长视频极速采样）",
+              detail: "免语音接口模式无需测 ASR（提示：检测到 Python 后端尚未重启，请重启 J-hub 进程以加载最新双链路自检与长视频极速采样）",
             };
           } else {
             res = await api("/api/transcripts/test-asr", {
@@ -794,7 +794,7 @@ async function testTranscriptSetup() {
           throw firstErr;
         }
       }
-      const restartHint = needBackendRestart ? "（请顺便重启一次 CreatorHub 后端进程以加载最新长视频优化与模型列表）" : "";
+      const restartHint = needBackendRestart ? "（请顺便重启一次 J-hub 后端进程以加载最新长视频优化与模型列表）" : "";
       if (res.ok) {
         if (out) {
           out.dataset.tone = "ok";

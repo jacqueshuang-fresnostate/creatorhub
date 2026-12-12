@@ -438,7 +438,7 @@ async def test_draft_channel(body: ChannelDraftTestIn):
                 base_cfg = parse_config(existing.config)
     merged = merge_config(base_cfg, body.config or {})
     validated = validate_channel_config(ch_type, merged)
-    title = (body.title or "").strip() or "CreatorHub · 测试通知"
+    title = (body.title or "").strip() or "J-hub · 测试通知"
     text = (body.text or "").strip() or "这是一条测试消息，收到说明渠道配置正常 ✓"
     started = time.perf_counter()
     ok, detail = await send_one(ch_type, validated, title, text, event_type="test", level="success")
@@ -513,7 +513,7 @@ async def resend_notification_log(log_id: int):
         ch_type = ch.type
         cfg = parse_config(ch.config)
         event_type = row.event_type or "general"
-        title = row.title or "CreatorHub 通知"
+        title = row.title or "J-hub 通知"
         body_text = row.body_preview or title
     level = (
         "error" if event_type in {"account_invalid", "publish_fail"}
@@ -608,7 +608,7 @@ async def test_channel(cid: int, body: ChannelTestIn | None = Body(default=None)
         ch_name = c.name or c.type
         ch_type = c.type
         cfg = parse_config(c.config)
-    title = ((body.title if body else "") or "").strip() or "CreatorHub · 测试通知"
+    title = ((body.title if body else "") or "").strip() or "J-hub · 测试通知"
     text = ((body.text if body else "") or "").strip() or "这是一条测试消息，收到说明渠道配置正常 ✓"
     started = time.perf_counter()
     ok, detail = await send_one(ch_type, cfg, title, text, event_type="test", level="success")

@@ -1518,14 +1518,14 @@ export function WorkGrowthMonitor({ ctx }) {
 
   const handleExportOverview = () => {
     const qs = effectivePf && effectivePf !== "all" ? `?platform=${encodeURIComponent(effectivePf)}` : "";
-    downloadExportFile(`/api/growth-watches/export.xlsx${qs}`, "creatorhub_growth_overview.xlsx");
+    downloadExportFile(`/api/growth-watches/export.xlsx${qs}`, "j-hub_growth_overview.xlsx");
   };
 
   const handleExportWatch = () => {
     if (!selectedWatchObj) return;
     downloadExportFile(
       `/api/growth-watches/${selectedWatchObj.id}/export.xlsx?days=${trendDays}`,
-      `creatorhub_growth_watch_${selectedWatchObj.id}.xlsx`
+      `j-hub_growth_watch_${selectedWatchObj.id}.xlsx`
     );
   };
 
@@ -1533,7 +1533,7 @@ export function WorkGrowthMonitor({ ctx }) {
     if (!selectedWatchObj || !selectedTrackedItem) return;
     downloadExportFile(
       `/api/growth-watches/${selectedWatchObj.id}/items/${encodeURIComponent(selectedTrackedItem.item_id)}/trend.csv?days=${Math.max(trendDays, 90)}`,
-      `creatorhub_trend_${selectedTrackedItem.item_id}.csv`
+      `j-hub_trend_${selectedTrackedItem.item_id}.csv`
     );
   };
 

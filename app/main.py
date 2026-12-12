@@ -1,4 +1,4 @@
-"""CreatorHub ASGI 服务入口：负责中间件、生命周期、静态资源与子路由装配。"""
+"""J-hub ASGI 服务入口：负责中间件、生命周期、静态资源与子路由装配。"""
 from __future__ import annotations
 
 import mimetypes
@@ -6,7 +6,7 @@ import mimetypes
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from . import runtime
+from . import runtime, saas_policy
 from .api import register_routes
 from .local_access import LocalAccessMiddleware
 from .logging_setup import RequestLoggingMiddleware
@@ -52,7 +52,11 @@ def _ensure_standard_mime_types() -> None:
 def create_app() -> FastAPI:
     """装配本地 FastAPI 应用实例（导入阶段不启动浏览器或后台协程）。"""
     _ensure_standard_mime_types()
-    application = FastAPI(title="CreatorHub", lifespan=lifespan)
+    application = FastAPI(title="J-hub", lifespan=lifespan)
+    if saas_policy.SLOT:
+        application.add_middleware(saas_policy.WorkspaceGuard)
+        application.add_exception_handler(saas_policy.QuotaExceeded, saas_policy.quota_error)
+        application.add_api_route('/_internal/usage', saas_policy.usage, methods=['GET'], include_in_schema=False)
     application.add_middleware(LocalAccessMiddleware)
     application.add_middleware(RequestLoggingMiddleware, cfg_getter=lambda: runtime.cfg)
     register_routes(application)

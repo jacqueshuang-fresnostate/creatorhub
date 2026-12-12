@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { ActivityChart, FirstAccount, PlatformMark } from "./overview-widgets";
 import { Icon } from "../ui/primitives";
 import {
   PF_MAP,
@@ -21,7 +22,8 @@ const PUB_STATUS_LABELS = {
 };
 
 export function MatrixOverviewCommand({ ctx }) {
-  const [data, setData] = useState(null);
+  const [snapshot, setSnapshot] = useState(null);
+  const generation = useRef(0);
   const [loading, setLoading] = useState(true);
   const [hideIdlePlatforms, setHideIdlePlatforms] = useState(() => {
     try { return localStorage.getItem("dym-hide-idle-pf") === "1"; } catch { return false; }
@@ -29,17 +31,18 @@ export function MatrixOverviewCommand({ ctx }) {
   const bridge = window.CreatorHubBridge;
   const scope = ctx.globalMode ? "all" : ctx.platform;
 
+  const data = snapshot?.scope === scope ? snapshot : null;
   const load = useCallback(async () => {
+    const request = ++generation.current;
     try {
       const res = await matrixApi(`/api/matrix/overview?platform=${encodeURIComponent(scope)}`);
-      setData(res);
-      syncHeaderPlatformBadges(res.platform_strip, hideIdlePlatforms, scope);
-    } catch (_) {
-      // Fall back gracefully if offline
+      if (request === generation.current) setSnapshot({ ...res, scope });
+    } catch {
+      // Retain the last successful snapshot of this scope, never another platform's data.
     } finally {
-      setLoading(false);
+      if (request === generation.current) setLoading(false);
     }
-  }, [scope, hideIdlePlatforms]);
+  }, [scope]);
 
   useEffect(() => {
     setLoading(true);
@@ -47,11 +50,11 @@ export function MatrixOverviewCommand({ ctx }) {
     const timer = setInterval(() => {
       if (!document.hidden && ctx.tab === "overview") load();
     }, 10000);
-    const onRefresh = () => load();
-    window.addEventListener("creatorhub:matrix:refresh", onRefresh);
+    window.addEventListener("creatorhub:matrix:refresh", load);
     return () => {
+      generation.current++;
       clearInterval(timer);
-      window.removeEventListener("creatorhub:matrix:refresh", onRefresh);
+      window.removeEventListener("creatorhub:matrix:refresh", load);
     };
   }, [load, ctx.tab]);
 
@@ -156,172 +159,123 @@ export function MatrixOverviewCommand({ ctx }) {
   ].filter(Boolean);
 
   const series = data?.series_7d || { days: [], contents: [], comments: [], publishes: [] };
-  const maxSeries = Math.max(1, ...(series.contents || []), ...(series.comments || []), ...(series.publishes || []));
-
+  const go = tab => bridge?.navigate?.(tab, true);
+  const accounts = () => {
+    go("accounts");
+    window.CreatorHubWorkbench?.showSection?.("accounts", "accounts");
+  };
+  const connected = strip.filter(p => p.accounts_total > 0).length;
+  const metrics = [
+    { name: "在线账号", icon: "users", value: totals.active_accounts, suffix: `/ ${totals.accounts || 0}`,
+      note: ctx.globalMode ? `已接入 ${connected} 个平台` : `${pfName} · ${totals.accounts || 0} 个账号`, onClick: accounts },
+    { name: "粉丝总数", icon: "heart", value: totals.followers, delta: totals.fans_delta,
+      note: `已发布 ${fmtCount(totals.own_works_total)} 篇作品`, onClick: () => jumpHubMode("analytics") },
+    { name: "采集作品", icon: "files", value: totals.contents_total, delta: totals.today_contents,
+      note: `已下载 ${fmtCount(totals.downloaded_total)} · 监控中 ${totals.monitors || 0}`, onClick: () => go("media-hub") },
+    { name: "累计评论", icon: "msg", value: totals.comments_total, delta: totals.today_comments,
+      note: `${alerts.active_tasks || 0} 个任务运行中`, onClick: () => bridge?.openQueue?.("active", ctx.globalMode) },
+  ];
+  const shortcuts = [
+    ["card", "管理账号", "登录与分组", accounts],
+    ["image", "浏览素材", "汇总预览库", () => go("media-hub")],
+    ["link", "链接下载", "解析分享链接", () => go("share-download")],
+    ["download", "导出报表", "监控数据 · Excel", e => window.exportMonitorReport?.(e.currentTarget)],
+  ];
+  if (!data) return loading ? (
+    <div className="jh-loading" role="status" aria-label="正在加载概览"><i/><i/><i/><i/></div>
+  ) : (
+    <div className="mx-empty-box" role="alert"><Icon name="offline"/><b>暂时无法读取概览</b>
+      <button type="button" className="ghost" onClick={() => { setLoading(true); load(); }}>重新加载</button></div>
+  );
+  const isNew = !totals.accounts && !totals.contents_total && !totals.comments_total && !series.publishes?.some(Boolean);
   return (
     <div className="mx-overview wb-react-island">
-      {/* Scope Bar & Global KPI Ribbon */}
-      <div className="mx-ov-topbar">
-        <div className="mx-ov-scope">
-          {ctx.globalMode ? (
-            <>
-              <button
-                type="button"
-                className="mx-chip-btn active"
-                onClick={() => bridge?.selectPlatform?.("all")}
-              >
-                <Icon name="globe" />
-                <span>全平台全局大盘</span>
-              </button>
-              <button type="button" className="ghost sm mx-fold-toggle" onClick={toggleIdle}>
-                <Icon name={hideIdlePlatforms ? "eye" : "eye-off"} />
-                <span>{hideIdlePlatforms ? "显示全部 11 平台" : "收纳空置平台"}</span>
-              </button>
-            </>
-          ) : (
-            <span className="mx-scope-current" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-              <span className="mx-sel-dot" style={{ background: pfMeta.color }} aria-hidden="true" />
-              当前聚焦：<b>{pfName}</b>
-            </span>
-          )}
-        </div>
-        <div className="mx-ov-quick-btns">
-          <button type="button" className="ghost sm" onClick={() => bridge?.navigate?.("accounts", true)}>
-            <Icon name="card" /><span>账号矩阵</span>
+      <div className="jh-metrics" aria-label="核心汇总指标">
+        {metrics.map(({ name, value, icon, suffix, delta, note, onClick }) => (
+          <button key={name} type="button" className="jh-metric" onClick={onClick}>
+            <span className="jh-metric-label">{name}</span><span className="jh-icon"><Icon name={icon}/></span>
+            <span className="jh-value">{fmtCount(value)}{suffix && <small>{suffix}</small>}</span>
+            <span className="jh-note">{!!delta && <em className={delta > 0 ? "positive" : "negative"}>
+              {icon !== "heart" && "今日 "}{fmtDelta(delta)}</em>}{note}</span>
           </button>
-          <button type="button" className="ghost sm" onClick={() => bridge?.navigate?.("media-hub", true)}>
-            <Icon name="image" /><span>汇总预览库</span>
-          </button>
-          <button type="button" className="ghost sm" onClick={() => window.exportMonitorReport?.()}>
-            <Icon name="download" /><span>导出监控报表</span>
-          </button>
-        </div>
+        ))}
       </div>
 
-      {/* KPI Metrics Strip */}
-      <div className="mx-kpi-strip" aria-label="核心汇总指标">
-        <div className="mx-kpi-box" onClick={() => bridge?.navigate?.("accounts", true)} role="button" tabIndex={0}>
-          <span className="mx-kpi-label">在线 / 总账号</span>
-          <div className="mx-kpi-val">
-            <b>{loading && !data ? "—" : `${totals.active_accounts || 0} / ${totals.accounts || 0}`}</b>
-          </div>
-          <span className="mx-kpi-sub">
-            {ctx.globalMode
-              ? `跨 ${strip.filter(x => x.accounts_total > 0).length} 个已接入平台`
-              : `当前 ${pfName} 平台账号`}
-          </span>
-        </div>
-        <div className="mx-kpi-box" onClick={() => jumpHubMode("analytics")} role="button" tabIndex={0}>
-          <span className="mx-kpi-label">{ctx.globalMode ? "矩阵总粉丝" : `${pfName} 总粉丝`}</span>
-          <div className="mx-kpi-val">
-            <b>{loading && !data ? "—" : fmtCount(totals.followers || 0)}</b>
-            {totals.fans_delta ? (
-              <em className={totals.fans_delta > 0 ? "up" : "down"}>{fmtDelta(totals.fans_delta)}</em>
-            ) : null}
-          </div>
-          <span className="mx-kpi-sub">自有已发作品 {fmtCount(totals.own_works_total || 0)} 篇</span>
-        </div>
-        <div className="mx-kpi-box" onClick={() => bridge?.navigate?.("media-hub", true)} role="button" tabIndex={0}>
-          <span className="mx-kpi-label">捕获作品 / 已下载</span>
-          <div className="mx-kpi-val">
-            <b>{loading && !data ? "—" : fmtCount(totals.contents_total || 0)}</b>
-            <small>本地 {fmtCount(totals.downloaded_total || 0)}</small>
-          </div>
-          <span className="mx-kpi-sub">今日新抓 +{fmtCount(totals.today_contents || 0)} 条 · 运行监控 {totals.monitors || 0}</span>
-        </div>
-        <div className="mx-kpi-box" onClick={() => bridge?.openQueue?.("active", ctx.globalMode)} role="button" tabIndex={0}>
-          <span className="mx-kpi-label">评论库 / 活跃任务</span>
-          <div className="mx-kpi-val">
-            <b>{loading && !data ? "—" : fmtCount(totals.comments_total || 0)}</b>
-            <small>队列 {alerts.active_tasks || 0}</small>
-          </div>
-          <span className="mx-kpi-sub">今日新增评论 +{fmtCount(totals.today_comments || 0)} 条</span>
-        </div>
-      </div>
+      {!!alertPills.length && <div className="jh-alerts" role="region" aria-label="待处理事项">
+        {alertPills.map(item => <button key={item.key} type="button" className={`ghost tone-${item.tone}`} title={item.sub} onClick={item.onClick}>
+          <Icon name={item.icon}/>{item.label}<Icon name="next"/>
+        </button>)}
+      </div>}
 
-      {/* Actionable Health & Todo Alerts */}
-      <div className="mx-alert-bar" role="region" aria-label="待处理事项">
-        {alertPills.length > 0 ? (
-          alertPills.map(item => (
-            <button
-              key={item.key}
-              type="button"
-              className={`mx-alert-pill tone-${item.tone}`}
-              onClick={item.onClick}
-            >
-              <Icon name={item.icon} />
-              <span className="mx-alert-text">
-                <b>{item.label}</b>
-                <small>{item.sub}</small>
-              </span>
-              <Icon name="next" />
+      <div className="jh-feature">
+        {isNew ? <FirstAccount onConnect={accounts}/> : <ActivityChart key={scope} series={series}/>}
+        <section className="mx-ov-card jh-shortcuts">
+          <div className="mx-sec-head"><h3>快捷操作</h3></div>
+          <div>{shortcuts.map(([icon, title, note, onClick]) => (
+            <button key={icon} type="button" className="ghost" onClick={onClick}>
+              <span className="jh-icon"><Icon name={icon}/></span>
+              <span>{title}<small>{note}</small></span><Icon name="next"/>
             </button>
-          ))
-        ) : (
-          <div className="mx-alert-ok">
-            <Icon name="check" />
-            <span>
-              <b>当前范围运行平稳</b> · 无登录掉线、代理异常或失败阻塞任务。
-            </span>
-          </div>
-        )}
+          ))}</div>
+        </section>
       </div>
 
-      {/* Nine-Platform Matrix Health Strip */}
       {ctx.globalMode && (
-        <section className="mx-pf-section" aria-label="各平台矩阵健康态势">
+        <section className="mx-pf-section" aria-label="平台概况">
           <div className="mx-sec-head">
-            <h3><Icon name="overview" />各平台矩阵态势</h3>
-            <span className="mut">点击任意平台卡片可聚焦该平台工作台，或直达其账号列表</span>
+            <h3>平台概况 <small>{connected} / {strip.length} 已接入</small></h3>
+            <button type="button" className="ghost sm" aria-pressed={hideIdlePlatforms} onClick={toggleIdle}>
+              <Icon name={hideIdlePlatforms ? "eye" : "eye-off"} />{hideIdlePlatforms ? "显示全部平台" : "隐藏空闲平台"}
+            </button>
           </div>
+          {!visibleStrip.length && <p className="mut">当前没有活跃平台。点击「显示全部平台」可浏览所有入口。</p>}
           <div className="mx-pf-grid">
-            {(visibleStrip.length ? visibleStrip : strip.slice(0, 5)).map(item => {
+            {visibleStrip.map(item => {
               const meta = PF_MAP[item.platform] || { name: item.platform, color: "#64748b" };
               const hasIssue = item.accounts_invalid > 0 || item.accounts_proxy_issue > 0;
               const hasWarn = !hasIssue && (item.accounts_risk > 0 || item.failed_tasks > 0);
               return (
-                <div
+                <button type="button"
                   key={item.platform}
                   className={`mx-pf-card ${hasIssue ? "is-danger" : hasWarn ? "is-warn" : item.accounts_total > 0 ? "is-ready" : "is-empty"}`}
                   onClick={() => bridge?.selectPlatform?.(item.platform)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={e => { if (e.key === "Enter") bridge?.selectPlatform?.(item.platform); }}
+                  title={`切换到${meta.name}工作台`}
                 >
-                  <div className="mx-pf-card-top">
-                    <span className="mx-pf-badge" style={{ "--pf-c": meta.color }}>{meta.name}</span>
+                  <span className="mx-pf-card-top">
+                    <PlatformMark platform={item.platform}/>
+                    <strong>{meta.name}</strong>
                     <span className={`mx-pf-health ${hasIssue ? "danger" : hasWarn ? "warn" : item.accounts_total > 0 ? "ok" : "idle"}`}>
                       {item.accounts_total > 0 ? `${item.accounts_active}/${item.accounts_total} 在线` : "未接入"}
                     </span>
-                  </div>
-                  <div className="mx-pf-metrics">
-                    <div><span>粉丝</span><b>{fmtCount(item.followers_total)}</b></div>
-                    <div><span>监控</span><b>{item.monitors_enabled}</b></div>
-                    <div><span>今日新抓</span><b>+{item.today_contents}</b></div>
-                  </div>
+                  </span>
+                  {!isNew && <span className="mx-pf-metrics">
+                    <span>粉丝<b>{fmtCount(item.followers_total)}</b></span>
+                    <span>监控<b>{item.monitors_enabled}</b></span>
+                    <span>今日采集<b>+{item.today_contents}</b></span>
+                  </span>}
                   {(item.accounts_invalid > 0 || item.accounts_shared_proxy > 0 || item.accounts_no_proxy > 0 || item.unread_dm > 0 || item.active_tasks > 0) && (
-                    <div className="mx-pf-tags">
+                    <span className="mx-pf-tags">
                       {item.accounts_invalid > 0 && <span className="mx-mini-tag danger">{item.accounts_invalid} 失效</span>}
                       {item.accounts_shared_proxy > 0 && <span className="mx-mini-tag warn" title="同平台多号共用代理提醒（不阻断任务）">{item.accounts_shared_proxy} 共用代理</span>}
                       {item.accounts_no_proxy > 0 && <span className="mx-mini-tag warn" title="本机直连提醒（不阻断任务）">{item.accounts_no_proxy} 直连</span>}
                       {item.unread_dm > 0 && <span className="mx-mini-tag accent">{item.unread_dm} 私信</span>}
                       {item.active_tasks > 0 && <span className="mx-mini-tag info">{item.active_tasks} 运行中</span>}
-                    </div>
+                    </span>
                   )}
-                </div>
+                </button>
               );
             })}
           </div>
         </section>
       )}
 
-      {/* Visual Preview: Hot Captured Feed + Today's Publish Schedule & 7D Trend */}
+
       <div className="mx-ov-columns">
         <section className="mx-ov-card mx-ov-feed">
           <div className="mx-sec-head">
-            <h3><Icon name="film" />近期捕获与高赞内容快览</h3>
+            <h3><Icon name="film" />近期热门作品</h3>
             <button type="button" className="ghost sm" onClick={() => bridge?.navigate?.("media-hub", true)}>
-              打开汇总预览库<Icon name="next" />
+              全部作品<Icon name="next" />
             </button>
           </div>
           {(data?.hot_contents || []).length > 0 ? (
@@ -335,7 +289,7 @@ export function MatrixOverviewCommand({ ctx }) {
                     onClick={() => jumpMediaItem(item)}
                     role="button"
                     tabIndex={0}
-                    onKeyDown={e => { if (e.key === "Enter") jumpMediaItem(item); }}
+                    onKeyDown={e => { if (["Enter", " "].includes(e.key)) { e.preventDefault(); jumpMediaItem(item); } }}
                   >
                     <div className="mx-mini-thumb">
                       {item.cover_url ? (
@@ -373,11 +327,11 @@ export function MatrixOverviewCommand({ ctx }) {
           ) : (
             <div className="mx-empty-box">
               <Icon name="image" />
-              <b>暂无捕获到的作品内容</b>
-              <span>添加「主页作品监控」或发起「关键词采集」后，最新作品封面与互动数据会实时汇聚在此预览。</span>
+              <b>暂无作品</b>
+              <span>开启主页监控或关键词采集后，可在这里预览最新作品。</span>
               <div className="mx-empty-actions">
-                <button type="button" className="ghost sm" onClick={() => bridge?.navigate?.("monitors", true)}>去添加主页作品监控</button>
-                <button type="button" className="ghost sm" onClick={() => bridge?.navigate?.("collections", true)}>去新建关键词采集</button>
+                <button type="button" className="ghost sm" onClick={() => bridge?.navigate?.("monitors", true)}>添加主页监控</button>
+                <button type="button" className="ghost sm" onClick={() => bridge?.navigate?.("collections", true)}>新建关键词采集</button>
               </div>
             </div>
           )}
@@ -386,7 +340,7 @@ export function MatrixOverviewCommand({ ctx }) {
         <div className="mx-ov-side">
           <section className="mx-ov-card">
             <div className="mx-sec-head">
-              <h3><Icon name="calendar" />发布排期与动态</h3>
+              <h3><Icon name="calendar" />发布排期</h3>
               <button type="button" className="ghost sm" onClick={jumpPublish}>
                 <Icon name="plus" />{ctx.globalMode ? "群发" : "发布"}
               </button>
@@ -397,7 +351,7 @@ export function MatrixOverviewCommand({ ctx }) {
                   const pf = PF_MAP[task.platform] || { short: task.platform, color: "#64748b" };
                   const st = PUB_STATUS_LABELS[task.status] || { text: task.status, cls: "muted" };
                   return (
-                    <div key={task.id} className="mx-sched-row" onClick={() => bridge?.navigate?.("publish", true)} role="button" tabIndex={0}>
+                    <div key={task.id} className="mx-sched-row" onClick={() => go("publish")} role="button" tabIndex={0} onKeyDown={e => { if (["Enter", " "].includes(e.key)) { e.preventDefault(); go("publish"); } }}>
                       <span className="mx-mini-pf inline" style={{ "--pf-c": pf.color }}>{pf.short}</span>
                       <div className="mx-sched-main">
                         <b>{task.title}</b>
@@ -412,37 +366,11 @@ export function MatrixOverviewCommand({ ctx }) {
               <div className="mx-empty-compact">
                 <span>
                   {ctx.globalMode
-                    ? "今日暂无待发排期，支持一套素材一键错峰分发至多平台账号。"
+                    ? "今天暂无排期，点击「群发」安排下一次发布。"
                     : `今日暂无待发排期，可前往「内容发布」创建 ${pfName} 发布任务。`}
                 </span>
               </div>
             )}
-          </section>
-
-          <section className="mx-ov-card">
-            <div className="mx-sec-head">
-              <h3><Icon name="bolt" />{ctx.globalMode ? "近 7 日跨平台产出趋势" : `近 7 日 ${pfName} 产出趋势`}</h3>
-              <div className="mx-trend-legend" aria-label="柱体图例">
-                <span><i className="dot-content" aria-hidden="true" />作品</span>
-                <span><i className="dot-comment" aria-hidden="true" />评论</span>
-              </div>
-            </div>
-            <div className="mx-mini-bars">
-              {(series.days || []).map((day, idx) => {
-                const cVal = series.contents?.[idx] || 0;
-                const mVal = series.comments?.[idx] || 0;
-                const pVal = series.publishes?.[idx] || 0;
-                return (
-                  <div key={day} className="mx-bar-col" title={`${day.slice(5)}：作品 ${cVal} · 评论 ${mVal} · 发布 ${pVal}`}>
-                    <div className="mx-bar-pair">
-                      <i className="b-content" style={{ height: `${Math.max(3, Math.round((cVal / maxSeries) * 68))}px` }} />
-                      <i className="b-comment" style={{ height: `${Math.max(3, Math.round((mVal / maxSeries) * 68))}px` }} />
-                    </div>
-                    <span>{day.slice(5)}</span>
-                  </div>
-                );
-              })}
-            </div>
           </section>
         </div>
       </div>

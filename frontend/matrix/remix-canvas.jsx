@@ -1777,7 +1777,7 @@ export function RemixCanvas({
 
           {/* Bottom-Left Compact Zoom HUD */}
           <div className="rx-cv-hud">
-            <div className="rx-cv-zoom-grp">
+            <div className="rx-cv-zoom-grp" data-glasswork="">
               <button
                 type="button"
                 onClick={() => mutateGraph(g => { g.viewport.zoom = Math.max(0.35, Number(((g.viewport.zoom || 0.74) - 0.1).toFixed(2))); return g; }, { persist: false })}
@@ -1802,7 +1802,7 @@ export function RemixCanvas({
               </button>
               <button type="button" onClick={fitViewport}>适应</button>
             </div>
-            <span className="rx-cv-hud-tip">
+            <span className="rx-cv-hud-tip" data-glasswork="">
               点选卡片在右侧编辑 · 悬停节点可拖圆点连线 {saving ? " · 保存中…" : ""}
             </span>
           </div>

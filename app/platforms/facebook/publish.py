@@ -948,7 +948,7 @@ async def publish_facebook(
         # ── 快拍 Story 独立分支 ──
         if target_type == "story":
             if save_as_draft:
-                return False, "", "Facebook 快拍（Story）原生不支持平台草稿箱，请改用 CreatorHub 本地草稿"
+                return False, "", "Facebook 快拍（Story）原生不支持平台草稿箱，请改用 J-hub 本地草稿"
             await _notify_stage(on_stage, "uploading")
             if paths:
                 f_in = page.locator('input[type="file"]').first
@@ -1078,7 +1078,7 @@ async def publish_facebook(
             return (
                 False,
                 "",
-                "当前 Facebook 发帖弹窗未提供「Save draft / 保存草稿」入口，已安全中止（未公开发布）；请使用 CreatorHub「存为本地草稿」",
+                "当前 Facebook 发帖弹窗未提供「Save draft / 保存草稿」入口，已安全中止（未公开发布）；请使用 J-hub「存为本地草稿」",
             )
 
         # 6) 点击发布提交（可能存在 1~2 步 Next / Suivant / Avançar / Weiter -> Post 流程）

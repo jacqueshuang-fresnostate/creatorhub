@@ -251,6 +251,7 @@ function toast(msg, type = "info", ms = 3600) {
   const box = $("toasts");
   const el = document.createElement("div");
   el.className = `toast ${type}`;
+  if (type === "info") el.dataset.glasswork = "";
   el.setAttribute("role", type === "err" ? "alert" : "status");
   const sym = type === "ok" ? "i-check" : type === "err" ? "i-x" : "i-info";
   el.innerHTML = `${ic(sym)}<span>${esc(displayMsg)}</span>` +
@@ -1488,15 +1489,20 @@ function enhanceSelect(sel) {
     if (!panel) return;
     const r = trg.getBoundingClientRect(); anchor = r;
     if (r.bottom < 0 || r.top > window.innerHeight) { close(); return; }
-    const viewportWidth = document.documentElement.clientWidth;
-    panel.style.left = Math.max(6, Math.min(r.left, viewportWidth - r.width - 6)) + "px";
-    panel.style.width = Math.min(r.width, viewportWidth - 12) + "px";
-    const below = window.innerHeight - r.bottom - 6, above = r.top - 6;
+    const viewportWidth = Math.min(document.documentElement.clientWidth, document.body.clientWidth);
+    const width = Math.min(Math.max(160, r.width), viewportWidth - 12);
+    panel.style.left = Math.max(6, Math.min(r.left, viewportWidth - width - 6)) + "px";
+    panel.style.width = width + "px";
+    const below = window.innerHeight - r.bottom - 11, above = r.top - 11;
     const placeAbove = below < 280 && above > below;
     panel.style.top = placeAbove ? "auto" : (r.bottom + 5) + "px";
     panel.style.bottom = placeAbove ? (window.innerHeight - r.top + 5) + "px" : "auto";
-    panel.style.maxHeight = Math.max(80, Math.min(280, placeAbove ? above : below)) + "px";
-    panel.style.maxWidth = Math.max(180, viewportWidth - 12) + "px";
+    const row = panel.firstElementChild?.getBoundingClientRect().height;
+    const available = Math.max(80, Math.min(280, placeAbove ? above : below));
+    // Avoid splitting the top and bottom options on touch displays.
+    const inset = panel.firstElementChild?.offsetTop + panel.clientTop;
+    const rows = row ? Math.floor((available - 2 * inset) / row) : 0;
+    panel.style.maxHeight = (rows > 0 ? Math.ceil(rows * row) + 2 * inset : available) + "px";
   }
   function choose(i) {
     if (sel.selectedIndex !== i) {
@@ -1522,9 +1528,11 @@ function enhanceSelect(sel) {
   }
   function open(focusSelected = false) {
     if (sel.disabled) return;
+    if (_openDateClose) _openDateClose();
     if (_openSelectClose && _openSelectClose !== close) _openSelectClose();
     panel = document.createElement("div");
     panel.className = "cs-panel";
+    panel.dataset.glasswork = "";
     panel.id = `cs-panel-${sel.id || Math.random().toString(36).slice(2)}`;
     panel.setAttribute("role", "listbox");
     panel.setAttribute("aria-label", selectLabel.trim());
@@ -1537,6 +1545,7 @@ function enhanceSelect(sel) {
       optionLabel.textContent = o.textContent;
       it.appendChild(optionLabel);
       it.setAttribute("role", "option");
+      if (o.disabled) it.setAttribute("aria-disabled", "true");
       it.setAttribute("aria-selected", i === sel.selectedIndex ? "true" : "false");
       it.id = `${panel.id}-option-${i}`;
       it.tabIndex = o.disabled ? -1 : 0;
@@ -1570,17 +1579,26 @@ function enhanceSelect(sel) {
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", close);
     setTimeout(() => document.addEventListener("mousedown", onDoc, true), 0);
-    if (focusSelected) setTimeout(() => {
+    setTimeout(() => {
       const target = panel && (panel.querySelector(".cs-opt.sel:not(.dis)") || panel.querySelector(".cs-opt:not(.dis)"));
-      if (target) focusPopupItem(target, panel);
+      if (!target) return;
+      if (focusSelected) focusPopupItem(target, panel);
+      else if (target.offsetHeight) {
+        const rowsAbove = Math.floor((panel.clientHeight / target.offsetHeight - 1) / 2);
+        panel.scrollTop = Math.max(0, target.offsetTop - rowsAbove * target.offsetHeight - panel.firstElementChild.offsetTop);
+      }
     }, 0);
   }
   trg.addEventListener("click", e => { e.preventDefault(); panel ? close() : open(false); });
   trg.addEventListener("keydown", e => {
     if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
-      e.preventDefault(); if (!panel) open(true);
+      e.preventDefault();
+      if (!panel) open(true);
+      else focusPopupItem(panel.querySelector(".cs-opt.sel:not(.dis)") || panel.querySelector(".cs-opt:not(.dis)"), panel);
     } else if (e.key === "Escape" && panel) {
-      e.preventDefault(); close();
+      e.preventDefault(); e.stopPropagation(); close();
+    } else if (e.key === "Tab" && panel) {
+      close();
     } else if (e.key.length === 1 && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault(); focusTyped(e.key);
     }
@@ -1598,7 +1616,10 @@ function enhanceAllSelects(root) {
 function csSyncAll() { document.querySelectorAll("select[data-cs]").forEach(s => s._csSync && s._csSync()); }
 
 // ─── 自定义 tooltip:接管原生 title(首次 hover 时把 title 转 data-tip,避免系统提示)───
-const _tip = document.createElement("div"); _tip.className = "tip"; document.body.appendChild(_tip);
+const _tip = document.createElement("div");
+_tip.className = "tip";
+_tip.dataset.glasswork = "";
+document.body.appendChild(_tip);
 let _tipTarget = null, _tipTimer = null;
 function _tipShow(el) {
   const text = el.getAttribute("data-tip");
@@ -1691,12 +1712,20 @@ function enhanceDateTime(inp) {
     const r = trg.getBoundingClientRect(); anchor = r;
     if (r.bottom < 0 || r.top > window.innerHeight) { close(); return; }
     panel.style.maxHeight = "";
-    const viewportWidth = document.documentElement.clientWidth;
+    const viewportWidth = Math.min(document.documentElement.clientWidth, document.body.clientWidth);
     panel.style.maxWidth = (viewportWidth - 12) + "px";
-    const popupWidth = Math.min(panel.getBoundingClientRect().width || 280, viewportWidth - 12);
+    const bounds = panel.getBoundingClientRect();
+    const popupWidth = Math.min(bounds.width || 280, viewportWidth - 12);
     panel.style.left = Math.max(6, Math.min(r.left, viewportWidth - popupWidth - 6)) + "px";
-    const below = window.innerHeight - r.bottom - 6, above = r.top - 6;
-    const placeAbove = panel.getBoundingClientRect().height > below && above > below;
+    const below = window.innerHeight - r.bottom - 11, above = r.top - 11;
+    // When neither side has room, keep both the calendar and time controls in view.
+    if (bounds.height > Math.max(above, below)) {
+      panel.style.maxHeight = (window.innerHeight - 12) + "px";
+      panel.style.top = Math.max(6, (window.innerHeight - bounds.height) / 2) + "px";
+      panel.style.bottom = "auto";
+      return;
+    }
+    const placeAbove = bounds.height > below;
     panel.style.top = placeAbove ? "auto" : (r.bottom + 5) + "px";
     panel.style.bottom = placeAbove ? (window.innerHeight - r.top + 5) + "px" : "auto";
     panel.style.maxHeight = Math.max(120, placeAbove ? above : below) + "px";
@@ -1710,6 +1739,7 @@ function enhanceDateTime(inp) {
     let chosen = _dtParse(inp.value);
     let h = init.getHours(), mi = init.getMinutes();
     panel = document.createElement("div"); panel.className = "dt-panel";
+    panel.dataset.glasswork = "";
     panel.id = `dt-panel-${inp.id || Math.random().toString(36).slice(2)}`;
     panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", ph.trim());
     const getH = () => { const v = parseInt(panel.querySelector(".dt-h").value, 10); return isNaN(v) ? 0 : Math.max(0, Math.min(23, v)); };
@@ -1738,6 +1768,7 @@ function enhanceDateTime(inp) {
       panel.querySelectorAll(".dt-nav").forEach(b => b.onclick = () => { h = getH(); mi = getM(); view.setMonth(view.getMonth() + (+b.dataset.nav)); render(); });
       panel.querySelectorAll(".dt-day[data-d]").forEach(c => c.onclick = () => { h = getH(); mi = getM(); chosen = new Date(view.getFullYear(), view.getMonth(), +c.dataset.d, h, mi); render(); });
       if (panel.isConnected) requestAnimationFrame(() => {
+        if (panel) position();
         const day = panel && (panel.querySelector(".dt-day.sel") || panel.querySelector(".dt-day[data-d]"));
         if (day) focusPopupItem(day, panel);
       });
@@ -1839,7 +1870,7 @@ async function refreshOverviewChart() {
 
 async function exportMonitorReport(explicitBtn = null) {
   const btn = explicitBtn || evtBtn();
-  const params = new URLSearchParams({ platform: PLATFORM });
+  const params = new URLSearchParams(GLOBAL_MODE ? {} : { platform: PLATFORM });
   await withBusy(btn, "导出中", async () => {
     try {
       const response = await apiFetch("/api/reports/monitor.xlsx?" + params.toString());
@@ -1855,7 +1886,7 @@ async function exportMonitorReport(explicitBtn = null) {
       const disposition = response.headers.get("content-disposition") || "";
       const matched = disposition.match(/filename="?([^";]+)"?/i);
       const filename = matched ? matched[1] :
-        `creatorhub_monitor_report_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.xlsx`;
+        `j-hub_monitor_report_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.xlsx`;
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -2003,7 +2034,7 @@ async function exportModuleReport(module, full = false, explicitBtn = null) {
     try {
       await _downloadExcelReport(
         path + "?" + params.toString(),
-        "creatorhub_" + module + "_report.xlsx",
+        "j-hub_" + module + "_report.xlsx",
       );
       const count = $( _reportCountIds[module] )?.textContent?.trim();
       const scope = full ? "全量" : "筛选结果";
@@ -2022,7 +2053,7 @@ const PF_NAME = { douyin: "抖音", xhs: "小红书", rednote: "海外小红书"
 let CURRENT_TAB = "overview";
 const PAGE_META = {
   overview: {
-    title: "指挥概览", desc: "跨平台查看账号健康态势、高赞内容快览与今日发布排期。"
+    title: "工作台概览", desc: "跨平台查看账号健康态势、高赞内容快览与今日发布排期。"
   },
   "media-hub": {
     title: "汇总预览库", desc: "跨平台统一画廊预览主页作品监控、关键词采集、自有作品与本地下载素材，支持右侧分栏快览。"
@@ -2116,11 +2147,16 @@ function updatePageContext(name = CURRENT_TAB) {
       effectiveDesc = `支持 ${pfName} 单账号精细发布或同平台多账号错峰群发。`;
     }
   }
+  $("page-context").dataset.page = name;
+  if (name === "overview") {
+    const date = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+    effectiveDesc = `${date.format(new Date())}  ·  ${showGlobalLabel ? "全平台" : pfName}`;
+  }
   if ($("page-title")) $("page-title").textContent = effectiveTitle;
   if ($("page-desc")) $("page-desc").textContent = effectiveDesc;
   if ($("page-platform")) $("page-platform").textContent = showGlobalLabel ? "全平台矩阵" : pfName;
-  if ($("page-kicker")) $("page-kicker").textContent = showGlobalLabel ? "跨 11 大平台全局视角" : (pfIsChannels(PLATFORM) ? "本账号工作台" : "单平台精细工作台");
-  document.title = `${effectiveTitle} · ${showGlobalLabel ? "全平台" : (PF_NAME[PLATFORM] || "")} | CreatorHub`;
+  if ($("page-kicker")) $("page-kicker").textContent = showGlobalLabel ? "工作台" : "平台工作台";
+  document.title = `${effectiveTitle} · ${showGlobalLabel ? "全平台" : (PF_NAME[PLATFORM] || "")} | J-hub`;
   globalThis.CreatorHubWorkbench?.navigate?.();
 }
 // 是否支持「发布」面板
@@ -2197,7 +2233,7 @@ function applyPlatformUI() {
   // 视频号:只有本账号数据,隐藏「监控他人作品/评论」相关入口(.notsh-only)
   document.body.classList.toggle("pf-channels", !GLOBAL_MODE && pfIsChannels(PLATFORM));
   if (!["douyin", "bilibili"].includes(PLATFORM) && CURRENT_TAB === "danmaku") switchTab("overview");
-  document.querySelectorAll(".pswitch button").forEach(b => {
+  document.querySelectorAll('.pswitch button[role="tab"]').forEach(b => {
     const active = GLOBAL_MODE ? b.dataset.pf === "all" : b.dataset.pf === PLATFORM;
     b.classList.toggle("active", active);
     b.setAttribute("aria-selected", active ? "true" : "false");
@@ -2969,15 +3005,18 @@ function switchTab(name, pushHistory = false) {
       const candidates = allBtns.filter(b => !b.classList.contains("ps-idle-hidden"));
       // 1. 先恢复全部可见以便准确测量自然宽度
       allBtns.forEach(b => b.classList.remove("ps-overflow-hidden"));
-      moreBtn.hidden = true;
 
       const widths = candidates.map(b => Math.ceil(b.getBoundingClientRect().width));
-      const gap = 2;
-      const pad = 8;
+      const style = getComputedStyle(list);
+      const gap = parseFloat(style.columnGap) || 0;
+      const pad = Math.ceil(parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 2);
       const totalW = pad + widths.reduce((sum, w) => sum + w, 0) + Math.max(0, candidates.length - 1) * gap;
 
       if (totalW <= available) {
+        const needsFocus = moreBtn === document.activeElement || popover.contains(document.activeElement);
+        moreBtn.hidden = true;
         if (popOpen) togglePopover(false);
+        if (needsFocus) candidates.find(tab => tab.classList.contains("active"))?.focus({ preventScroll: true });
         window.dispatchEvent(new Event("creatorhub:layout"));
         return;
       }
@@ -2986,13 +3025,13 @@ function switchTab(name, pushHistory = false) {
       moreBtn.hidden = false;
       if (moreLabel) moreLabel.textContent = `+${candidates.length}`;
       const moreW = Math.max(54, Math.ceil(moreBtn.getBoundingClientRect().width) + gap);
-      const budget = Math.max(120, available - pad - moreW);
+      const budget = Math.max(0, available - pad - moreW);
 
       const activeIdx = candidates.findIndex(b => b.classList.contains("active"));
       const keep = new Set();
       let used = 0;
 
-      if (candidates.length > 0) {
+      if (candidates.length > 0 && (activeIdx <= 0 || widths[0] + gap + widths[activeIdx] <= budget)) {
         keep.add(0);
         used += widths[0];
       }
@@ -3030,7 +3069,8 @@ function switchTab(name, pushHistory = false) {
       } else {
         moreBtn.hidden = false;
         if (moreLabel) moreLabel.textContent = `+${hiddenCount}`;
-        moreBtn.title = `展开其余 ${hiddenCount} 个平台`;
+        moreBtn.title = `更多平台（${hiddenCount}）`;
+        moreBtn.setAttribute("aria-label", moreBtn.title);
         if (moreDot) {
           moreDot.hidden = !(hiddenDanger || hiddenWarn);
           moreDot.className = "ps-more-dot" + (hiddenDanger ? " danger" : hiddenWarn ? " warn" : "");
@@ -3058,14 +3098,23 @@ function switchTab(name, pushHistory = false) {
       const label = b.querySelector(".ps-lbl")?.textContent?.trim() || b.dataset.baseLabel || b.textContent.trim();
       const cntEl = b.querySelector(".ps-cnt");
       const cntHtml = cntEl ? cntEl.outerHTML : "";
-      return `<button type="button" class="pswitch-pop-item${active ? " active" : ""}${folded ? " is-folded" : ""}" data-pf="${esc(pf)}"><span class="pswitch-pop-name">${esc(label)}</span>${cntHtml}</button>`;
+      return `<button type="button" class="pswitch-pop-item${active ? " active" : ""}${folded ? " is-folded" : ""}" data-pf="${esc(pf)}" aria-pressed="${active}"><span class="pswitch-pop-name">${esc(label)}</span>${cntHtml}</button>`;
     }).join("");
-    popover.innerHTML = `<div class="pswitch-pop-head"><b>全部平台</b><span class="mut">共 ${btns.length} 项</span></div><div class="pswitch-pop-grid">${items}</div>`;
-    popover.querySelectorAll(".pswitch-pop-item").forEach(btn => {
+    const focusedPlatform = popover.contains(document.activeElement) ? document.activeElement.dataset.pf : "";
+    popover.innerHTML = `<div class="pswitch-pop-head"><b>切换平台</b><span>账号数</span></div><div class="pswitch-pop-grid">${items}</div>`;
+    const choices = [...popover.querySelectorAll(".pswitch-pop-item")];
+    choices.find(btn => btn.dataset.pf === focusedPlatform)?.focus({ preventScroll: true });
+    choices.forEach(btn => {
       btn.addEventListener("click", () => {
         const pf = btn.dataset.pf;
         togglePopover(false);
-        if (pf && typeof switchPlatform === "function") switchPlatform(pf);
+        switchPlatform(pf);
+        // Lay out the new scope before focusing a tab that used to be folded.
+        cancelAnimationFrame(rafId);
+        lastLayoutSig = "";
+        layoutPriority();
+        const chosen = tabButtons().find(tab => tab.dataset.pf === pf && tab.offsetWidth);
+        (chosen || moreBtn).focus({ preventScroll: true });
       });
     });
   }
@@ -3077,7 +3126,9 @@ function switchTab(name, pushHistory = false) {
     const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.right - popW));
     popover.style.left = `${left}px`;
     popover.style.right = "auto";
-    popover.style.top = `${Math.round(rect.bottom + 8)}px`;
+    const top = Math.round(rect.bottom + 8);
+    popover.style.top = `${top}px`;
+    popover.style.maxHeight = `${Math.max(0, window.innerHeight - top - 12)}px`;
   }
 
   function togglePopover(force) {
@@ -3088,8 +3139,30 @@ function switchTab(name, pushHistory = false) {
     if (popOpen) {
       renderPopover();
       positionPopover();
+      const current = popover.querySelector('[aria-pressed="true"]') || popover.querySelector("button");
+      current?.focus({ preventScroll: true });
     }
   }
+
+  popover.addEventListener("keydown", event => {
+    const items = [...popover.querySelectorAll(".pswitch-pop-item")];
+    const index = items.indexOf(document.activeElement);
+    if (index < 0) return;
+    if (event.key === "Tab") {
+      if ((event.shiftKey && index === 0) || (!event.shiftKey && index === items.length - 1)) {
+        event.preventDefault();
+        togglePopover(false);
+        (event.shiftKey ? moreBtn : document.querySelector("#command-trigger")).focus();
+      }
+      return;
+    }
+    if (!["Home", "End", "ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(event.key)) return;
+    const columns = getComputedStyle(popover.querySelector(".pswitch-pop-grid")).gridTemplateColumns.split(" ").length;
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns }[event.key];
+    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : index + step;
+    event.preventDefault();
+    items[Math.max(0, Math.min(next, items.length - 1))].focus();
+  });
 
   moreBtn.addEventListener("click", e => {
     e.stopPropagation();
@@ -3103,7 +3176,11 @@ function switchTab(name, pushHistory = false) {
     }
   });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && popOpen) togglePopover(false);
+    if (e.key === "Escape" && popOpen) {
+      e.preventDefault();
+      togglePopover(false);
+      moreBtn.focus({ preventScroll: true });
+    }
   });
 
   if (typeof ResizeObserver !== "undefined") {
@@ -4821,8 +4898,14 @@ function enhanceMetaControl(input, kind) {
   arrow.innerHTML = '<path d="m6 9 6 6 6-6"/>';
   const panel = document.createElement("div");
   panel.className = "meta-combo-panel";
+  panel.dataset.glasswork = "";
   panel.hidden = true;
   panel.setAttribute("role", "listbox");
+  panel.id = `meta-options-${input.id || Math.random().toString(36).slice(2)}`;
+  query.setAttribute("role", "combobox");
+  query.setAttribute("aria-controls", panel.id);
+  query.setAttribute("aria-expanded", "false");
+  query.setAttribute("aria-autocomplete", "list");
   if (kind === "tags") panel.setAttribute("aria-multiselectable", "true");
   box.appendChild(query);
   wrap.appendChild(box);
@@ -4877,6 +4960,8 @@ function enhanceMetaControl(input, kind) {
     option.type = "button";
     option.className = "meta-combo-opt" + (isSelected ? " selected" : "") + (create ? " create" : "");
     option.setAttribute("role", "option");
+    option.tabIndex = -1;
+    option.id = `${panel.id}-${panel.childElementCount}`;
     option.setAttribute("aria-selected", isSelected ? "true" : "false");
     const mark = document.createElement("span");
     mark.className = "mark";
@@ -4889,6 +4974,7 @@ function enhanceMetaControl(input, kind) {
     panel.appendChild(option);
   }
   function renderPanel() {
+    query.removeAttribute("aria-activedescendant");
     panel.innerHTML = "";
     const rawQuery = query.value.trim();
     const needle = (kind === "group" && rawQuery === selected)
@@ -4919,10 +5005,13 @@ function enhanceMetaControl(input, kind) {
     OPEN_META_COMBO = control;
     renderPanel();
     panel.hidden = false;
+    query.setAttribute("aria-expanded", "true");
     wrap.classList.add("open");
   }
   function close() {
     panel.hidden = true;
+    query.setAttribute("aria-expanded", "false");
+    query.removeAttribute("aria-activedescendant");
     wrap.classList.remove("open");
     if (OPEN_META_COMBO === control) OPEN_META_COMBO = null;
   }
@@ -4965,17 +5054,35 @@ function enhanceMetaControl(input, kind) {
     open();
   });
   query.addEventListener("keydown", event => {
-    if (event.key === "Enter") {
+    if (event.isComposing) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (panel.hidden) open();
+      const options = [...panel.querySelectorAll(".meta-combo-opt")];
+      if (!options.length) return;
+      const current = panel.querySelector(".active");
+      const index = current ? options.indexOf(current) : event.key === "ArrowDown" ? -1 : 0;
+      const next = options[(index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length];
+      current?.classList.remove("active");
+      next.classList.add("active");
+      query.setAttribute("aria-activedescendant", next.id);
+      next.scrollIntoView({block: "nearest"});
+    } else if (event.key === "Enter") {
       event.preventDefault(); event.stopPropagation();
+      const active = !panel.hidden && panel.querySelector(".active");
+      if (active) { active.click(); return; }
       const raw = query.value.trim();
       if (raw) choose(raw, true);
       else if (kind === "group") close();
     } else if (event.key === "Backspace" && kind === "tags" && !query.value && selected.length) {
       selected.pop(); syncHidden(); renderTokens(); renderPanel();
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && !panel.hidden) {
+      event.preventDefault(); event.stopPropagation();
       close();
     }
   });
+  query.addEventListener("blur", close);
+  query.addEventListener("click", () => { if (panel.hidden) open(); });
   box.addEventListener("mousedown", event => {
     if (event.target !== query && !event.target.closest(".meta-token button")) {
       event.preventDefault(); query.focus(); open();
@@ -8663,7 +8770,7 @@ async function toggleBrowserRuntime(runtimeId, enabled) {
 async function deleteBrowserRuntime(runtimeId) {
   if (!await uiConfirm({
     title: "移除内核记录",
-    message: "仅移除 CreatorHub 中的内核记录，不会删除原安装目录中的浏览器文件。",
+    message: "仅移除 J-hub 中的内核记录，不会删除原安装目录中的浏览器文件。",
     okText: "移除",
   })) return;
   try {
@@ -10546,7 +10653,7 @@ const CreatorHubChannelsProtocol = (() => {
         const nativeState = bridge.native_connected ? "微信已接入" : "等待微信接入";
         statusText.textContent = `监听 127.0.0.1:${bridge.debug_listening_port || "-"} → CDP :${bridge.cdp_listening_port || "-"} · ${nativeState} · 已转发 ${Number(bridge.commands_forwarded || 0)} 条命令 / ${Number(bridge.results_forwarded || 0)} 条结果`;
       } else {
-        statusText.textContent = "仅在需要由 CreatorHub 托管本机 127.0.0.1 WMPF 转发桥时启动。";
+        statusText.textContent = "仅在需要由 J-hub 托管本机 127.0.0.1 WMPF 转发桥时启动。";
       }
     }
     if (startBtn) startBtn.disabled = running;
@@ -12591,7 +12698,7 @@ function shareHistoryRow(row) {
   </div>`;
   const quality = shareHistoryQuality(row);
   const hasPath = Boolean(shareHistoryFirstPath(row));
-  const durBadge = duration ? `<span class="thumb-dur">${esc(fmtDur(duration))}</span>` : "";
+  const durBadge = duration ? `<span class="thumb-dur"${safeMediaUrl(cover) ? " data-glasswork" : ""}>${esc(fmtDur(duration))}</span>` : "";
   const specSub = [quality, mediaCount > 1 ? `${mediaCount} 媒体` : (duration ? fmtDur(duration) : "")].filter(Boolean).join(" · ");
   return `<tr>
     <td class="content-check-cell"><input type="checkbox" data-id="${Number(row.id)}" onchange="shareHistoryToggleOne(${Number(row.id)},this.checked)" ${selShareHistory.has(row.id) ? "checked" : ""} aria-label="选择下载记录"></td>
@@ -12700,7 +12807,7 @@ async function exportShareHistoryReport(full = false, explicitBtn = null) {
     try {
       await _downloadExcelReport(
         "/api/reports/share-download-history.xlsx?" + _shareHistoryReportParams(full).toString(),
-        "creatorhub_share_download_history.xlsx",
+        "j-hub_share_download_history.xlsx",
       );
       const count = $("sd-history-filter-count")?.textContent?.trim();
       toast(`链接下载历史 ${full ? "全量" : "筛选结果"} Excel 已导出${!full && count ? `（${count}）` : ""}`, "ok");
@@ -13003,7 +13110,7 @@ const N_CHANNEL_META = {
     fields: [
       { key: "webhook", label: "Webhook 地址", required: true, sensitive: true, inputType: "url", full: true, placeholder: "https://open.feishu.cn/open-apis/bot/v2/hook/...", help: "支持 open.feishu.cn、open.larksuite.com 或私有化部署飞书 Webhook" },
       { key: "secret", label: "签名校验密钥（Secret）", sensitive: true, clearable: true, inputType: "password", placeholder: "未开启签名校验可留空", help: "飞书机器人安全设置中开启「签名校验」后生成" },
-      { key: "keyword", label: "自定义关键词（选填）", inputType: "text", placeholder: "例如：CreatorHub 或 告警", help: "开启关键词安全校验时填写，推送将自动确保命中" },
+      { key: "keyword", label: "自定义关键词（选填）", inputType: "text", placeholder: "例如：J-hub 或 告警", help: "开启关键词安全校验时填写，推送将自动确保命中" },
       { key: "msg_type", label: "消息样式", inputType: "select", defaultValue: "interactive", options: [["interactive", "交互卡片（推荐 · 自动配色与链接按钮）"], ["post", "富文本消息（分段结构化排版）"], ["text", "纯文本消息"]] },
       { key: "header_color", label: "卡片头部配色", inputType: "select", defaultValue: "auto", showWhen: { msg_type: "interactive" }, options: [["auto", "自动（告警红 / 预警橙 / 成功绿 / 常规蓝）"], ["blue", "科技蓝"], ["turquoise", "青绿"], ["green", "翡翠绿"], ["orange", "活力橙"], ["red", "告警红"], ["purple", "优雅紫"], ["indigo", "靛蓝"], ["grey", "中性灰"]] },
       { key: "at_all", label: "@所有人提醒", inputType: "switch", full: true, defaultValue: false, desc: "发送通知时自动 @群内所有成员（需机器人具备群内 @所有人权限）" },
@@ -13033,7 +13140,7 @@ const N_CHANNEL_META = {
     fields: [
       { key: "key", label: "设备 Key", required: true, sensitive: true, inputType: "password", placeholder: "从 Bark App 复制的设备 Key" },
       { key: "server", label: "推送服务器地址", inputType: "url", defaultValue: "https://api.day.app", placeholder: "https://api.day.app（支持自建 Bark 服务）" },
-      { key: "group", label: "消息分组", inputType: "text", defaultValue: "CreatorHub", placeholder: "CreatorHub" },
+      { key: "group", label: "消息分组", inputType: "text", defaultValue: "J-hub", placeholder: "J-hub" },
       { key: "level", label: "通知提醒级别", inputType: "select", defaultValue: "", options: [["", "自动（告警类自动使用时效性通知）"], ["active", "默认亮屏 (active)"], ["timeSensitive", "时效性通知 · 可穿透专注模式 (timeSensitive)"], ["passive", "静默加入列表 (passive)"], ["critical", "重要警告 · 忽略静音 (critical)"]] },
       { key: "sound", label: "自定义铃声（选填）", inputType: "text", full: true, placeholder: "留空使用默认提示音，如 minuet / bell / anticipate" },
     ],
@@ -16941,7 +17048,7 @@ async function refreshContents(resetPage = false) {
   const tableHtml = rows.map(r => {
     const description = esc(r.desc || "（未填写作品文案）");
     const durText = r.duration ? (typeof fmtDur === "function" ? fmtDur(r.duration) : String(r.duration)) : "";
-    const durBadge = durText ? `<span class="thumb-dur">${esc(durText)}</span>` : "";
+    const durBadge = durText ? `<span class="thumb-dur"${safeMediaUrl(r.cover_url) ? " data-glasswork" : ""}>${esc(durText)}</span>` : "";
     const specSub = [r.quality, durText].filter(Boolean).join(" · ");
     const hasLocal = Boolean(String(r.local_path || "").trim());
     const effStatus = effectiveContentDlStatus(r.id, r.download_status);
@@ -17776,7 +17883,7 @@ async function testTranscriptSetup() {
           if (draft.asr_mode === "subtitle_only" || !draft.asr_base_url) {
             res = {
               ok: true,
-              detail: "免语音接口模式无需测 ASR（提示：检测到 Python 后端尚未重启，请重启 CreatorHub 进程以加载最新双链路自检与长视频极速采样）",
+              detail: "免语音接口模式无需测 ASR（提示：检测到 Python 后端尚未重启，请重启 J-hub 进程以加载最新双链路自检与长视频极速采样）",
             };
           } else {
             res = await api("/api/transcripts/test-asr", {
@@ -17789,7 +17896,7 @@ async function testTranscriptSetup() {
           throw firstErr;
         }
       }
-      const restartHint = needBackendRestart ? "（请顺便重启一次 CreatorHub 后端进程以加载最新长视频优化与模型列表）" : "";
+      const restartHint = needBackendRestart ? "（请顺便重启一次 J-hub 后端进程以加载最新长视频优化与模型列表）" : "";
       if (res.ok) {
         if (out) {
           out.dataset.tone = "ok";
@@ -18838,9 +18945,9 @@ function _pvRender(d) {
       PV_N = list.length; PV_I = 0;
       const slides = list.map(m => `<div class="pv-slide"><img src="${esc(safeMediaUrl(m.url))}" referrerpolicy="no-referrer" alt=""></div>`).join("");
       const nav = PV_N > 1 ? `
-        <button class="pv-arrow left" id="pv-prev" onclick="pvNav(-1)" aria-label="上一张">${ic("i-prev")}</button>
-        <button class="pv-arrow right" id="pv-next" onclick="pvNav(1)" aria-label="下一张">${ic("i-next")}</button>
-        <div class="pv-counter" id="pv-counter"></div>` : "";
+        <button class="pv-arrow left" id="pv-prev" data-glasswork onclick="pvNav(-1)" aria-label="上一张">${ic("i-prev")}</button>
+        <button class="pv-arrow right" id="pv-next" data-glasswork onclick="pvNav(1)" aria-label="下一张">${ic("i-next")}</button>
+        <div class="pv-counter" id="pv-counter" data-glasswork></div>` : "";
       box.innerHTML = `<div class="pv-carousel"><div class="pv-track" id="pv-track">${slides}</div>${nav}</div>`;
       _pvBindSwipe();
       pvUpdate();
@@ -19200,7 +19307,7 @@ function onPubActionChange() {
       help.textContent = "将自动上传素材与封面、填好文案后点击目标平台存草稿按钮，不会公开发布。";
     }
   } else {
-    help.textContent = "按计划时间自动上传素材与封面并直接发布；若只想先保存在 CreatorHub 本地稍后编辑，请点下方「存为本地草稿」。";
+    help.textContent = "按计划时间自动上传素材与封面并直接发布；若只想先保存在 J-hub 本地稍后编辑，请点下方「存为本地草稿」。";
   }
 }
 
@@ -19741,7 +19848,7 @@ async function editPublish(id) {
         <label class="field" for="ep-save-mode">保存后的队列状态</label>
         <select id="ep-save-mode">
           <option value="enqueue">保存并加入执行队列（排队等待执行）</option>
-          <option value="draft">保存为 CreatorHub 本地草稿（暂不自动执行）</option>
+          <option value="draft">保存为 J-hub 本地草稿（暂不自动执行）</option>
         </select>
       </div>
       <div>
@@ -20182,7 +20289,7 @@ async function openPubClearModal() {
       value: "draft",
       title: "全部本地草稿",
       count: draftCnt,
-      desc: "删除当前范围内暂存的 CreatorHub 本地草稿。",
+      desc: "删除当前范围内暂存的 J-hub 本地草稿。",
     },
     {
       value: "all",

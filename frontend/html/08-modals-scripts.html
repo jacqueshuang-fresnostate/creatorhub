@@ -322,7 +322,7 @@
   </div>
 </div>
 
-<dialog class="command-dialog" id="command-dialog" aria-labelledby="command-title" aria-describedby="command-hint">
+<dialog class="command-dialog" id="command-dialog" data-glasswork aria-labelledby="command-title" aria-describedby="command-hint">
   <div class="command-header"><h2 id="command-title">搜索功能</h2><button class="ghost" id="command-close" type="button" aria-label="关闭功能搜索"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
   <div class="command-search"><input id="command-search" type="search" placeholder="搜索页面、功能或设置…" aria-label="搜索页面或功能" aria-controls="command-results" autocomplete="off"></div>
   <div class="command-results" id="command-results"></div>
@@ -330,7 +330,7 @@
 </dialog>
 <div id="toasts" aria-live="polite" aria-atomic="false"></div>
 <div id="agent-root"></div>
-<button id="backtop" class="ghost" type="button" tabindex="-1" aria-hidden="true" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="返回顶部" title="返回顶部"><svg><use href="#i-next"/></svg></button>
+<button id="backtop" class="ghost" data-glasswork type="button" tabindex="-1" aria-hidden="true" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="返回顶部" title="返回顶部"><svg><use href="#i-next"/></svg></button>
 
 <script src="/static/submissions.js"></script>
 <script src="/static/engine-settings.js"></script>

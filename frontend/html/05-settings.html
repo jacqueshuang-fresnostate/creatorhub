@@ -1252,7 +1252,7 @@
       </div>
 
       <!-- 6. 吸底操作与备份栏 -->
-      <div class="eng-sticky-bar" id="eng-sticky-bar">
+      <div class="eng-sticky-bar" id="eng-sticky-bar" data-glasswork>
         <div class="eng-sticky-status">
           <span class="status-text" id="engine-settings-status" role="status" aria-live="polite">正在读取配置…</span>
           <button type="button" class="ghost sm" id="engine-settings-retry" onclick="CreatorHubEngineSettings.load()" hidden>重新读取</button>
@@ -1405,7 +1405,7 @@
       </details>
 
       <div class="dy-cli-note">
-        <b>说明与边界</b>：抖音官方 <code>douyin-open-cli</code> 当前仅开放<b>本账号作品列表同步</b>与<b>视频文案直取</b>两项只读能力；作品发布、评论读写、关键词搜索、账号体检、他人主页监控、无水印下载、私信与弹幕均由 CreatorHub 原生引擎提供。CLI 登录会通过字节 PC 设备 SDK 采集本机硬件指纹，推荐用于<b>个人/自营核心号</b>，不建议用于高频多号营销矩阵。详见 <a href="https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/microapp/86028a46-aa98-44d8-96eb-7b6add11cbe9.html" target="_blank" rel="noopener noreferrer">抖音 CLI 开放接口使用说明</a>。
+        <b>说明与边界</b>：抖音官方 <code>douyin-open-cli</code> 当前仅开放<b>本账号作品列表同步</b>与<b>视频文案直取</b>两项只读能力；作品发布、评论读写、关键词搜索、账号体检、他人主页监控、无水印下载、私信与弹幕均由 J-hub 原生引擎提供。CLI 登录会通过字节 PC 设备 SDK 采集本机硬件指纹，推荐用于<b>个人/自营核心号</b>，不建议用于高频多号营销矩阵。详见 <a href="https://lf3-cdn-tos.draftstatic.com/obj/ies-hotsoon-draft/microapp/86028a46-aa98-44d8-96eb-7b6add11cbe9.html" target="_blank" rel="noopener noreferrer">抖音 CLI 开放接口使用说明</a>。
       </div>
     </div>
   </div>
@@ -1519,7 +1519,7 @@
           <div class="row-between gap-wrap">
             <div class="row gap-wrap">
               <span class="pill pending" id="ch-bridge-badge">未启动</span>
-              <span class="field-help" id="ch-bridge-status-text" style="margin:0">仅在需要由 CreatorHub 托管本机 127.0.0.1 WMPF 转发桥时启动。</span>
+              <span class="field-help" id="ch-bridge-status-text" style="margin:0">仅在需要由 J-hub 托管本机 127.0.0.1 WMPF 转发桥时启动。</span>
             </div>
             <button type="button" class="ghost sm" id="ch-bridge-refresh-btn" onclick="CreatorHubChannelsProtocol.discover()"><svg aria-hidden="true"><use href="#i-refresh"/></svg>刷新微信进程</button>
           </div>
@@ -1533,7 +1533,7 @@
             <div class="form-field">
               <label for="ch-bridge-cdp-port">CDP 转发端口</label>
               <input id="ch-bridge-cdp-port" type="number" min="1024" max="65535" step="1" value="9422">
-              <p class="field-help">仅供 CreatorHub 通过带控制口令的本地 WebSocket 接入（默认 9422）。</p>
+              <p class="field-help">仅供 J-hub 通过带控制口令的本地 WebSocket 接入（默认 9422）。</p>
             </div>
           </div>
           <div class="form-field">
@@ -1551,7 +1551,7 @@
 
       <div class="form-note">
         <svg aria-hidden="true"><use href="#i-info"/></svg>
-        <span>首次点击「一键连接本机微信」后，只需在电脑微信「文件传输助手」粘贴并点开一次桥接链接（保持窗口最小化即可）；此后重启 CreatorHub 会自动恢复连接，无需重复配置。</span>
+        <span>首次点击「一键连接本机微信」后，只需在电脑微信「文件传输助手」粘贴并点开一次桥接链接（保持窗口最小化即可）；此后重启 J-hub 会自动恢复连接，无需重复配置。</span>
       </div>
     </div>
   </div>

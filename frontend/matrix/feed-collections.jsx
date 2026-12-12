@@ -942,7 +942,7 @@ export function FeedCollectionsCenter({ ctx }) {
               <button
                 type="button"
                 className="ghost sm"
-                onClick={() => triggerExcelExport(`/api/feed-works/export.xlsx?${buildWorksQueryParams(1).toString()}`, "creatorhub_feed.xlsx")}
+                onClick={() => triggerExcelExport(`/api/feed-works/export.xlsx?${buildWorksQueryParams(1).toString()}`, "j-hub_feed.xlsx")}
               >
                 <Icon name="download" />导出 Excel
               </button>
@@ -1097,7 +1097,7 @@ export function FeedCollectionsCenter({ ctx }) {
 
             {/* Sticky Liquid Glass Bulk Action Bar */}
             {selectedIds.size > 0 && (
-              <div className="fc-bulk-bar">
+              <div className="fc-bulk-bar" data-glasswork="">
                 <div className="fc-bulk-left">
                   <strong>已勾选 {selectedIds.size} 条作品</strong>
                   <span className="mut">批量下载将按账号串行错峰执行，命中风控自动止损</span>
@@ -1164,24 +1164,26 @@ export function FeedCollectionsCenter({ ctx }) {
                   const checked = selectedIds.has(w.id);
                   const pfInfo = PF_MAP[w.platform] || { short: w.platform, color: "var(--acc)" };
                   const dlMeta = DL_STATUS_META[w.download_status] || DL_STATUS_META.skipped;
+                  const cover = safeThumb(w.cover_url);
+                  const glass = cover ? "" : undefined;
                   return (
                     <article key={w.id} className={`fc-card ${checked ? "is-selected" : ""}`}>
                       <div className="fc-cover-wrap" onClick={() => openMediaPreview(w)} role="button" tabIndex={0}>
-                        {w.cover_url ? (
-                          <img src={safeThumb(w.cover_url)} alt="" loading="lazy" className="fc-cover-img" />
+                        {cover ? (
+                          <img src={cover} alt="" loading="lazy" className="fc-cover-img" />
                         ) : (
                           <div className="fc-cover-placeholder"><Icon name={w.media_type === "images" ? "image" : "film"} /></div>
                         )}
-                        <label className="fc-card-check" onClick={e => e.stopPropagation()}>
+                        <label className="fc-card-check" data-glasswork={checked ? undefined : glass} onClick={e => e.stopPropagation()}>
                           <input type="checkbox" checked={checked} onChange={() => toggleSelect(w.id)} />
                         </label>
-                        <span className="fc-glass-pill fc-pf-pill" style={{ "--pf-dot": pfInfo.color }}>
+                        <span className="fc-glass-pill fc-pf-pill" data-glasswork={glass} style={{ "--pf-dot": pfInfo.color }}>
                           <i></i>{pfInfo.short}
                         </span>
-                        <span className="fc-glass-pill fc-type-pill">
+                        <span className="fc-glass-pill fc-type-pill" data-glasswork={glass}>
                           {w.media_type === "images" ? "图文" : (w.media_type === "text" ? "文本" : (fmtDuration(w.duration) || "视频"))}
                         </span>
-                        <span className={`fc-glass-pill fc-dl-pill tone-${dlMeta.tone}`}>{dlMeta.label}</span>
+                        <span className={`fc-glass-pill fc-dl-pill tone-${dlMeta.tone}`} data-glasswork={dlMeta.tone === "muted" ? glass : undefined}>{dlMeta.label}</span>
                       </div>
 
                       <div className="fc-card-body">
@@ -1595,7 +1597,7 @@ export function FeedCollectionsCenter({ ctx }) {
                                   ) : (
                                     <Icon name="film" />
                                   )}
-                                  <span className="fc-bo-score fc-num" title="黑马潜力综合分">{Math.round(item.breakout_score)}</span>
+                                  <span className="fc-bo-score fc-num" data-glasswork={safeThumb(item.cover_url) ? "" : undefined} title="黑马潜力综合分">{Math.round(item.breakout_score)}</span>
                                 </div>
                                 <div className="fc-bo-body">
                                   <div className="fc-bo-title" title={item.desc} onClick={() => openMediaPreview(item)} role="button" tabIndex={0}>

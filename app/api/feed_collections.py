@@ -979,7 +979,8 @@ async def list_feed_work_discoveries(
         }
 
 
-@router.api_route("/api/feed-works/{work_id}/cover", methods=["GET", "HEAD"])
+@router.get("/api/feed-works/{work_id}/cover")
+@router.head("/api/feed-works/{work_id}/cover")
 async def feed_work_cover(work_id: int):
     with get_session() as s:
         row = s.get(FeedWork, work_id)
@@ -1039,7 +1040,8 @@ async def feed_work_media(work_id: int):
         }
 
 
-@router.api_route("/api/feed-works/{work_id}/local-media/{media_index}", methods=["GET", "HEAD"])
+@router.get("/api/feed-works/{work_id}/local-media/{media_index}")
+@router.head("/api/feed-works/{work_id}/local-media/{media_index}")
 async def feed_work_local_media(work_id: int, media_index: int):
     with get_session() as s:
         row = s.get(FeedWork, work_id)
@@ -1187,7 +1189,7 @@ async def export_feed_works_xlsx(
     )
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     pf_tag = platform if platform in FEED_PLATFORM_SPECS else "all"
-    filename = f"creatorhub_feed_{pf_tag}_{stamp}.xlsx"
+    filename = f"j-hub_feed_{pf_tag}_{stamp}.xlsx"
     return Response(
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

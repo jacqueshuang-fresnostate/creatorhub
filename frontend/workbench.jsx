@@ -498,7 +498,7 @@ function App() {
         <span className="wb-refresh-feedback" role="status">{retrying ? "正在刷新…" : refreshFeedback}</span>
       </span>
       {composers[ctx.tab] && (!ctx.globalMode || ctx.tab === "notifications") && <button type="button" id="wb-create" onClick={() => openComposer(ctx.tab)}><Icon name="plus" />{composerTitle(ctx.tab, ctx.platform)}</button>}
-      {ctx.tab === "overview" && <button type="button" onClick={() => { bridge.navigate("publish", true); setTimeout(() => window.CreatorHubWorkbench?.showSection?.("publish", ctx.globalMode ? "matrix" : "editor"), 0); }}><Icon name="send" />{ctx.globalMode ? "矩阵多号群发" : `发布 ${PF_MAP[ctx.platform]?.name || "平台"} 内容`}</button>}
+      {ctx.tab === "overview" && <button type="button" onClick={() => { bridge.navigate("publish", true); setTimeout(() => window.CreatorHubWorkbench?.showSection?.("publish", ctx.globalMode ? "matrix" : "editor"), 0); }}><Icon name="send" />{ctx.globalMode ? "新建发布" : `发布 ${PF_MAP[ctx.platform]?.name || "平台"} 内容`}</button>}
       {ctx.tab === "growth-monitor" && <button type="button" onClick={() => window.dispatchEvent(new Event("creatorhub:growth:create"))}><Icon name="plus" />新建增长监控</button>}
       {ctx.tab === "feed-collections" && <button type="button" onClick={() => window.dispatchEvent(new Event("creatorhub:feed:create"))}><Icon name="plus" />新建推荐流任务</button>}
     </div>, actionTarget)}

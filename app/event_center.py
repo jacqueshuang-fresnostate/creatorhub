@@ -280,7 +280,7 @@ async def test_webhook_subscription(
         "aggregate_id": str(subscription_id or "draft"),
         "created_at": now_iso,
         "data": {
-            "message": "CreatorHub Webhook 连通性测试消息，收到且验签通过即配置正常 ✓",
+            "message": "J-hub Webhook 连通性测试消息，收到且验签通过即配置正常 ✓",
             "subscription_name": subscription_name or "Webhook",
             "signed": bool(secret),
         },

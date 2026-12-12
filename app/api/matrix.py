@@ -1,7 +1,7 @@
 """多平台全局指挥大盘、账号矩阵分组与批量运维、跨账号数据对比、统一内容画廊快览与矩阵群发接口。"""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 import asyncio
@@ -24,10 +24,11 @@ from app.api.publishing import (
     _resolve_task_cover_path,
     _validate_non_xhs_publish_files,
 )
-from app.browser.backends import ACCOUNT_BROWSER_BACKENDS, LOCAL_BACKEND
+from app.browser.backends import ACCOUNT_BROWSER_BACKENDS
 from app.browser.manager import normalize_proxy
 from app.profiles import assign_proxy_from_pool, inspect_account_proxy_risk, resolve_pool_proxy_row
 from app.db import get_session
+from app.services.activity import activity_days, daily_counts, local_midnight_utc
 from app.models import (
     AccountActionTask,
     AccountRiskState,
@@ -248,12 +249,8 @@ def _account_health_state(
 async def matrix_overview(platform: str = ""):
     pf_filter = _norm_platform(platform)
     now = datetime.utcnow()
-    local_now = datetime.now().astimezone()
-    today_start_utc = (
-        local_now.replace(hour=0, minute=0, second=0, microsecond=0)
-        .astimezone(timezone.utc)
-        .replace(tzinfo=None)
-    )
+    days = activity_days(7)
+    today_start_utc = local_midnight_utc(days[-1])
 
     with get_session() as session:
         all_accounts = session.exec(select(DouyinAccount)).all()
@@ -305,67 +302,24 @@ async def matrix_overview(platform: str = ""):
             if m.enabled:
                 mon_enabled_by_pf[m.platform] = mon_enabled_by_pf.get(m.platform, 0) + 1
 
-        # 近 7 日趋势 + 今日各平台新增计数
-        days_count = 7
-        today_date = now.date()
-        day_labels = [(today_date - timedelta(days=days_count - 1 - i)).isoformat() for i in range(days_count)]
-        day_index = {d: i for i, d in enumerate(day_labels)}
-        contents_7d = [0] * days_count
-        comments_7d = [0] * days_count
-        publishes_7d = [0] * days_count
-        today_contents_by_pf: dict[str, int] = {}
-        today_comments_by_pf: dict[str, int] = {}
+        contents_7d, today_contents_by_pf = daily_counts(
+            session, days, pf_filter, ContentRecord, KeywordCollectionContent)
+        comments_7d, today_comments_by_pf = daily_counts(session, days, pf_filter, CommentRecord)
+        publishes_7d, _ = daily_counts(
+            session, days, pf_filter, PublishTask,
+            conditions=(PublishTask.status.in_(["done", "publishing", "pending"]),))
 
-        all_content_meta = session.exec(
-            select(ContentRecord.platform, ContentRecord.created_at, ContentRecord.download_status)
-        ).all()
-        contents_total_scope = 0
-        downloaded_total_scope = 0
-        for pf, ts, dl_st in all_content_meta:
-            if ts and ts >= today_start_utc:
-                today_contents_by_pf[pf] = today_contents_by_pf.get(pf, 0) + 1
-            if not pf_filter or pf == pf_filter:
-                contents_total_scope += 1
-                if dl_st == "done":
-                    downloaded_total_scope += 1
-                if ts:
-                    key = ts.date().isoformat() if hasattr(ts, "date") else str(ts)[:10]
-                    idx = day_index.get(key)
-                    if idx is not None:
-                        contents_7d[idx] += 1
+        def scoped_count(model, *conditions):
+            stmt = select(func.count()).select_from(model).where(*conditions)
+            if pf_filter:
+                stmt = stmt.where(model.platform == pf_filter)
+            return session.exec(stmt).one()
 
-        # 同时把关键词批量采集今日新入库计入平台态势与趋势
-        for pf, ts in session.exec(
-            select(KeywordCollectionContent.platform, KeywordCollectionContent.created_at)
-        ).all():
-            if ts and ts >= today_start_utc:
-                today_contents_by_pf[pf] = today_contents_by_pf.get(pf, 0) + 1
-            if (not pf_filter or pf == pf_filter) and ts:
-                key = ts.date().isoformat() if hasattr(ts, "date") else str(ts)[:10]
-                idx = day_index.get(key)
-                if idx is not None:
-                    contents_7d[idx] += 1
-
-        comments_total_scope = 0
-        for pf, ts in session.exec(select(CommentRecord.platform, CommentRecord.created_at)).all():
-            if ts and ts >= today_start_utc:
-                today_comments_by_pf[pf] = today_comments_by_pf.get(pf, 0) + 1
-            if not pf_filter or pf == pf_filter:
-                comments_total_scope += 1
-                if ts:
-                    key = ts.date().isoformat() if hasattr(ts, "date") else str(ts)[:10]
-                    idx = day_index.get(key)
-                    if idx is not None:
-                        comments_7d[idx] += 1
-
-        for pf, ts, st in session.exec(
-            select(PublishTask.platform, PublishTask.created_at, PublishTask.status)
-        ).all():
-            if (not pf_filter or pf == pf_filter) and ts and st in {"done", "publishing", "pending"}:
-                key = ts.date().isoformat() if hasattr(ts, "date") else str(ts)[:10]
-                idx = day_index.get(key)
-                if idx is not None:
-                    publishes_7d[idx] += 1
+        contents_total_scope = downloaded_total_scope = 0
+        for model in (ContentRecord, KeywordCollectionContent):
+            contents_total_scope += scoped_count(model)
+            downloaded_total_scope += scoped_count(model, model.download_status == "done")
+        comments_total_scope = scoped_count(CommentRecord)
 
         # 自有作品数与异常作品数
         own_works_scope = 0
@@ -595,7 +549,7 @@ async def matrix_overview(platform: str = ""):
             "alerts": alerts,
             "totals": totals,
             "series_7d": {
-                "days": day_labels,
+                "days": [day.isoformat() for day in days],
                 "contents": contents_7d,
                 "comments": comments_7d,
                 "publishes": publishes_7d,
@@ -2203,7 +2157,8 @@ async def media_hub_detail(source_kind: str, id: int):
         }
 
 
-@router.api_route("/api/matrix/media-hub/local-file", methods=["GET", "HEAD"])
+@router.get("/api/matrix/media-hub/local-file")
+@router.head("/api/matrix/media-hub/local-file")
 async def serve_media_hub_local_file(source_kind: str, id: int, index: int = 0):
     kind = str(source_kind or "").strip().lower()
     with get_session() as session:

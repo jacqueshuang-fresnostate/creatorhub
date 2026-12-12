@@ -822,8 +822,8 @@ export function RemixStoryboard({
                       ) : (
                         <div className="rx-sb-thumb-ph"><Icon name="film" /></div>
                       )}
-                      <span className="rx-sb-play-ic"><Icon name="play" /></span>
-                      <span className="rx-sb-time-overlay">
+                      <span className="rx-sb-play-ic" data-glasswork={frameUrl ? "" : undefined}><Icon name="play" /></span>
+                      <span className="rx-sb-time-overlay" data-glasswork={frameUrl ? "" : undefined}>
                         {visKind === "title_card" ? `${clipSpan}s 字卡` : `${fmtClock(startSec)}–${fmtClock(endSec)}`}
                       </span>
                     </button>
@@ -835,6 +835,7 @@ export function RemixStoryboard({
                       <button
                         type="button"
                         disabled={brollBusyId === sc.id || batchBusy}
+                        data-glasswork={frameUrl ? "" : undefined}
                         onClick={() => fileInputRefs.current[sc.id]?.click()}
                         title="上传本地视频或配图替换本段画面（也可直接拖拽文件到此卡片）"
                       >
@@ -844,6 +845,7 @@ export function RemixStoryboard({
                         <button
                           type="button"
                           disabled={brollBusyId === sc.id || batchBusy}
+                          data-glasswork={frameUrl ? "" : undefined}
                           onClick={() => onOpenHubPicker(sc.id)}
                           title="从汇总预览库选用已下载作品替换本段画面"
                         >
