@@ -54,7 +54,9 @@ def create_app() -> FastAPI:
     _ensure_standard_mime_types()
     application = FastAPI(title="J-hub", lifespan=lifespan)
     if saas_policy.SLOT:
+        from app.team_workspace import team_operation
         application.add_middleware(saas_policy.WorkspaceGuard)
+        application.add_api_route('/_internal/team', team_operation, methods=['POST'], include_in_schema=False)
         application.add_exception_handler(saas_policy.QuotaExceeded, saas_policy.quota_error)
         application.add_api_route('/_internal/usage', saas_policy.usage, methods=['GET'], include_in_schema=False)
     application.add_middleware(LocalAccessMiddleware)

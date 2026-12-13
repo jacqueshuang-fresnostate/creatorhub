@@ -236,7 +236,8 @@ def build(destination: Path) -> None:
         shutil.copy2(SOURCE / asset, destination / asset)
     (destination / "index.html").write_text(html, encoding="utf-8")
     (destination / "covers").mkdir(exist_ok=True)
-    shutil.copy2(SOURCE / "covers/coast.webp", destination / "covers/coast.webp")
+    for cover in ("coast.webp", "light-wide.webp"):
+        shutil.copy2(SOURCE / "covers" / cover, destination / "covers" / cover)
     shutil.copy2(SOURCE / "app.js", destination / "app.js")
     shutil.copy2(PREVIEW / "demo-api.js", destination / "demo-api.js")
     announcements_file = ROOT / "app" / "announcements.json"

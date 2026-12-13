@@ -190,7 +190,7 @@ export function MatrixOverviewCommand({ ctx }) {
   const isNew = !totals.accounts && !totals.contents_total && !totals.comments_total && !series.publishes?.some(Boolean);
   return (
     <div className="mx-overview wb-react-island">
-      <div className="jh-metrics" aria-label="核心汇总指标">
+      <div className="jh-metrics" data-glasswork="" role="group" aria-label="核心汇总指标">
         {metrics.map(({ name, value, icon, suffix, delta, note, onClick }) => (
           <button key={name} type="button" className="jh-metric" onClick={onClick}>
             <span className="jh-metric-label">{name}</span><span className="jh-icon"><Icon name={icon}/></span>

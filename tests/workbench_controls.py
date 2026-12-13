@@ -1,8 +1,15 @@
 """Run after npm run build:ui with Chrome: .venv/bin/python -B tests/workbench_controls.py"""
 
+import asyncio
+import os
+import re
 from pathlib import Path
-from urllib.parse import urlsplit
+from runpy import run_path
+from types import SimpleNamespace
+from unittest.mock import patch
+from urllib.parse import quote, urlsplit
 
+from fastapi import Request
 from patchright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,13 +17,27 @@ WEB = ROOT / "app/web"
 ORIGIN = "http://workbench.test"
 
 
-def demo(route):
+def workspace_html():
+    """Render the real page template with a fake gateway and no runtime or database."""
+    app = SimpleNamespace(runtime=SimpleNamespace(WEB_DIR=WEB))
+    with patch.dict("sys.modules", {"app": app}), patch.dict(os.environ, {"JHUB_WORKSPACE": "1"}):
+        page = run_path(str(ROOT / "app/api/pages.py"))
+        request = Request({"type": "http", "headers": [
+            (b"x-jhub-identity", quote('演示 <编辑> & "账号"').encode()),
+            (b"x-jhub-role", b"owner"),
+            (b"x-jhub-view", b"0" * 24),
+        ]})
+        response = asyncio.run(page["index"](request))
+    return re.sub(r"\?v=\d+", "", response.body.decode())
+
+
+def demo(route, source=None):
     """Serve the built workbench and its demo data in memory. Deny all network access."""
     url = urlsplit(route.request.url)
     if url.hostname != "workbench.test" or url.path.startswith("/api/") or ".." in url.path:
         return route.abort()
     if url.path == "/":
-        html = (WEB / "index.html").read_text(encoding="utf-8")
+        html = source or (WEB / "index.html").read_text(encoding="utf-8")
         html = html.replace("<html ", '<html data-preview="true" ', 1)
         html = html.replace('<script src="/static/submissions.js"></script>', "")
         html = html.replace('<script src="/static/app.js">', '<script src="/demo-api.js"></script><script src="/static/app.js">')
@@ -33,6 +54,24 @@ def navigate(page, section):
     if toggle.is_visible():
         toggle.click()
     page.locator(f'.navitem[data-tab="{section}"]').click()
+
+
+def shell_controls(page, mobile):
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark" if mobile else "light")
+    if mobile:
+        page.locator("#nav-toggle").click()
+    sidebar = page.locator("#main-sidebar")
+    expect(sidebar.locator('a[href^="https://github.com/"]')).to_have_count(0)
+    expect(sidebar.locator('a[href="/member"] bdi')).to_have_text('演示 <编辑> & "账号"')
+    expect(sidebar.locator('a[href="/member/team"]')).to_be_in_viewport()
+    expect(sidebar.locator('a[href="/member"]')).to_be_in_viewport()
+    if mobile:
+        page.locator("#nav-close").click()
+    else:
+        page.locator("#rail-toggle").click()
+        expect(sidebar.get_by_role("link", name="团队管理")).to_be_in_viewport()
+        page.locator("#rail-toggle").click()
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 
 def monitor_controls(page):
@@ -145,6 +184,13 @@ def glass_lifecycle(page):
         }""", arg=[selector, filter_id])
 
     expect(page.locator("#backtop[data-glasswork], .tip[data-glasswork]")).to_have_count(0)
+    for selector in ("body > header", "#main-sidebar", ".jh-metrics"):
+        lens(selector)
+    page.locator("html").evaluate("el => el.dataset.transparency = 'reduced'")
+    expect(page.locator(".gw-filter-defs")).to_have_count(0)
+    expect(page.locator(".jh-metrics")).to_have_css("backdrop-filter", "none")
+    page.locator("html").evaluate("el => el.dataset.transparency = 'system'")
+    lens(".jh-metrics")
     page.locator("#command-trigger").hover()
     tooltip = lens(".tip")
     page.keyboard.press("Escape")
@@ -157,18 +203,24 @@ def glass_lifecycle(page):
         released("#backtop", back)
 
 
-def run(browser, width, height, mobile=False):
+def run(browser, source, width, height, mobile=False):
     with browser.new_context(
         locale="zh-CN", reduced_motion="reduce", service_workers="block", has_touch=mobile,
-        viewport={"width": width, "height": height}, color_scheme="dark" if mobile else "light",
+        viewport={"width": width, "height": height}, color_scheme="light" if mobile else "dark",
     ) as context:
-        context.route("**/*", demo)
+        context.route("**/*", lambda route: demo(route, source))
         context.add_init_script("localStorage.setItem('dym-global','0');localStorage.setItem('dym-pf','douyin');")
+        theme = "dark" if mobile else "light"
+        context.add_init_script(f"localStorage.setItem('jhub-portal-theme', '{theme}')")
         page = context.new_page()
-        page.set_default_timeout(5000)
+        page.set_default_timeout(10000)
         page.goto(ORIGIN)
-        page.get_by_role("button", name="关闭公告", exact=True).click()
         page.locator(".mx-overview").wait_for()
+        shell_controls(page, mobile)
+        expect(page.locator(".wb-announcement")).to_have_count(0)
+        page.get_by_role("button", name="必读公告与使用规则").click()
+        expect(page.locator(".wb-announcement")).to_be_visible()
+        page.get_by_role("button", name="关闭公告", exact=True).click()
         if not mobile:
             glass_lifecycle(page)
             print("glass_lifecycle passed")
@@ -178,8 +230,15 @@ def run(browser, width, height, mobile=False):
 
 
 if __name__ == "__main__":
+    source = workspace_html()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome")
-        run(browser, 1440, 970)
-        run(browser, 390, 844, mobile=True)
+        with browser.new_context(service_workers="block") as local:
+            local.route("**/*", lambda route: demo(route))
+            page = local.new_page()
+            page.goto(ORIGIN)
+            expect(page.locator(".wb-announcement")).to_be_visible(timeout=10000)
+            expect(page.locator(".workspace-links")).to_have_count(0)
+        run(browser, source, 1440, 970)
+        run(browser, source, 390, 844, mobile=True)
         browser.close()

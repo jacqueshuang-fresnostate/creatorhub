@@ -5,6 +5,7 @@ import bundledData from "../app/announcements.json";
 
 const STORAGE_KEY = "creatorhub:announcements:read:v1";
 const DIAG_URL = "https://creatorhub-help.chatgpt666.com/";
+const managedWorkspace = !!document.head.querySelector('script[src^="/static/member-session.js"][data-view]');
 
 function readLocalState() {
   try {
@@ -203,7 +204,9 @@ export function AnnouncementCenter() {
   const [filter, setFilter] = useState("all");
   const [syncing, setSyncing] = useState(false);
   const [syncHint, setSyncHint] = useState("");
-  const autoPopupHandledRef = useRef(false);
+  // Managed workspaces surface unread rules on the trigger. Both remote
+  // notices and the bundled fallback stay closed until explicitly opened.
+  const autoPopupHandledRef = useRef(managedWorkspace);
   const syncTimerRef = useRef(null);
 
   const applyServerPayload = useCallback((data, { allowAutoPopup = false } = {}) => {
@@ -380,6 +383,7 @@ export function AnnouncementCenter() {
 
   const latestUpdateId = updateItems[0]?.id || "";
   const versionBadge = formatVersionBadge(feed.app_version);
+  const needsAttention = managedWorkspace && feed.items.some(item => item.unread && item.pinned && item.category === "notice");
 
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
@@ -387,17 +391,17 @@ export function AnnouncementCenter() {
         <button
           type="button"
           className={`ghost wb-ann-trigger ${feed.unread_count > 0 ? "has-unread" : ""}`}
-          aria-label={feed.unread_count > 0 ? `系统公告（${feed.unread_count} 条未读）` : "系统公告与注意事项"}
+          aria-label={needsAttention ? "必读公告与使用规则" : feed.unread_count > 0 ? `系统公告（${feed.unread_count} 条未读）` : "系统公告与注意事项"}
           title="查看更新内容与使用注意事项"
         >
           <Icon name="megaphone" />
-          <span>公告</span>
+          <span>{needsAttention ? "必读公告" : "公告"}</span>
           {feed.unread_count > 0 && <span className="wb-ann-dot" aria-hidden="true" />}
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="wb-sheet-overlay" />
-        <Dialog.Content className="wb-announcement" aria-describedby="wb-ann-desc">
+        <Dialog.Content className="wb-announcement" data-glasswork="" aria-describedby="wb-ann-desc">
           <div className="wb-ann-head">
             <div className="wb-ann-eyebrow-row">
               <span className="wb-ann-eyebrow">J-hub · CreatorHub 上游公告</span>

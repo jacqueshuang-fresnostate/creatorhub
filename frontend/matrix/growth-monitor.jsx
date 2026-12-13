@@ -1580,7 +1580,7 @@ export function WorkGrowthMonitor({ ctx }) {
       </div>
 
       {/* 2. 主导航工具栏（4 标签 Segmented Control + 筛选与导出） */}
-      <div className="gm-toolbar">
+      <div className="gm-toolbar" data-glasswork="">
         <div className="gm-seg" ref={segRef} role="group" aria-label="增长监控视图切换">
           {[
             { id: "watches", label: "监控任务", count: watches.length },

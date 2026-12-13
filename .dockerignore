@@ -30,3 +30,6 @@
 !saas/migrations/*.sql
 !saas/portal.js
 !saas/forms.js
+!saas/console.js
+!saas/team.css
+!saas/team.js

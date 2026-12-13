@@ -1,0 +1,71 @@
+/* Member-only team directory and the delegated workspace use the console palette. */
+.team-grid { display:grid; grid-template-columns:minmax(290px, .8fr) minmax(0,1.75fr); align-items:start; gap:22px; }
+.team-list,.team-editor {
+  border-radius:var(--radius); padding:clamp(20px,2.2vw,32px); overflow-wrap:anywhere;
+  min-width:0; background:var(--paper); box-shadow:var(--panel-depth); scroll-margin:24px;
+}
+.team-list { --gw-light-floor:.75; --gw-dark-floor:.81; }
+.team-editor > p { margin-bottom:16px; }
+.team-editor > small { display:block; margin-top:5px; }
+.team-form { margin-top:22px; }
+.team-save,.team-fields { display:grid; grid-template-columns:minmax(0,1fr) max-content; gap:18px; align-items:end; }
+.team-save button { min-height:48px; }
+.team-form > button { justify-self:start; }
+.team-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.team-actions,.recent-header { border-top:1px solid var(--line); padding-top:20px; margin-top:4px; flex-wrap:wrap; }
+.team-actions button { padding-inline:18px; font-size:var(--small); min-height:42px; }
+.team-actions button.remove { color:var(--error); margin-left:auto; }
+.team-actions .remove:hover { background:color-mix(in srgb,var(--error) 10%,var(--paper)); }
+.team-list b,.team-options b,.team-works b { display:block; font-size:var(--body); font-weight:620; }
+.team-list small,.team-options small,.team-works small { display:block; font-weight:400; }
+.team-rows { display:grid; gap:6px; margin:16px -8px -8px; max-height:58svh; overflow:auto; }
+.team-rows a {
+  display:flex; justify-content:space-between; align-items:center; gap:10px;
+  padding:14px; border-radius:14px; color:var(--ink); font-size:var(--small);
+}
+.team-rows a > span:last-child { flex:none; text-align:right; }
+.team-rows a:hover,.team-options label:hover { text-decoration:none; background:var(--subtle); }
+.team-rows a[aria-current],.team-options label:has(:checked) { background:var(--tint); color:var(--link); }
+.team-rows a:focus-visible { outline-offset:-3px; }
+.team-empty { margin:4px 8px 8px; font-size:var(--small); }
+.team-picker { padding:0; margin:0; min-width:0; border:0; }
+.team-picker legend { width:100%; padding:0; font-size:var(--small); font-weight:600; }
+.team-picker output { color:var(--link); float:right; }
+.team-search { position:relative; margin:14px 0 0; }
+.team-search .icon { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--secondary); pointer-events:none; }
+.team-search input[type=search] { padding-left:42px; height:44px; }
+.team-options { display:grid; gap:6px; margin:12px 0 0; max-height:300px; overflow:auto; }
+.team-options label {
+  display:flex; align-items:center; padding:11px 14px; gap:14px; cursor:pointer; border-radius:12px;
+  border:1px solid var(--line); background:var(--field); transition:background .15s var(--ease);
+}
+.team-options label:has(:checked) { border-color:color-mix(in srgb,var(--focus) 60%,var(--edge)); }
+.team-options input[type=checkbox] {
+  appearance:auto; cursor:pointer; width:19px; height:19px; min-height:0;
+  flex:none; margin:0; padding:0; accent-color:var(--accent); box-shadow:none;
+}
+.team-options label:focus-within { outline:2px solid var(--focus); outline-offset:-2px; }
+.team-options input:focus-visible { outline:0; }
+.team-editor .status { flex:none; }
+.team-editor .line { margin-bottom:0; }
+.team-editor .recent-header { margin-top:24px; }
+.team-works { list-style:none; padding:0; }
+.team-works li { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; padding:16px 0; }
+.team-works li + li { border-top:1px solid var(--line); }
+.team-works li:last-child { padding-bottom:0; }
+.team-works li > div { flex:1 1 14em; }
+.no-match { margin:12px 0; }
+@media (max-width:900px) {
+  .team-grid { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .team-rows { max-height:260px; }
+}
+@media (max-width:560px) {
+  .team-actions { gap:6px; }
+  .team-actions button { padding-inline:12px; }
+  .team-actions button.remove { margin-left:0; }
+  .team-fields,.team-save { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .team-list,.team-editor { padding:18px; }
+  .team-list .line,.team-editor .line { flex-direction:row; align-items:center; }
+  .team-rows a { padding:12px; }
+  .team-form { gap:14px; }
+}

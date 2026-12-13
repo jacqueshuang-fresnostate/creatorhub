@@ -1190,7 +1190,7 @@ export function MediaHubGallery({ ctx }) {
       </div>
 
       {/* Filter & View Bar */}
-      <div className="mx-acc-toolbar">
+      <div className="mx-acc-toolbar" data-glasswork="">
         <label className="mx-search-box">
           <Icon name="search" />
           <input

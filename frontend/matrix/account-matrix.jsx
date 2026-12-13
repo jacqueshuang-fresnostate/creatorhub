@@ -1066,7 +1066,7 @@ export function AccountMatrixCenter({ ctx }) {
         );
       })()}
 
-      <div className="mx-acc-toolbar mx-account-search">
+      <div className="mx-acc-toolbar mx-account-search" data-glasswork="">
         <label className="mx-search-box">
           <Icon name="search" />
           <input
@@ -1095,7 +1095,7 @@ export function AccountMatrixCenter({ ctx }) {
           </button>
         </div>
       </div>
-      <div className="mx-account-filters" id="mx-account-filters" hidden={!showFilters}>
+      <div className="mx-account-filters" id="mx-account-filters" data-glasswork="" hidden={!showFilters}>
         <div className="mx-health-pills" role="group" aria-label="按账号健康状态快速筛选">
           {HEALTH_FILTERS.map(f => {
             const cnt = healthCounts[f.key] || 0;

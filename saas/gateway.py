@@ -36,6 +36,8 @@ from . import (
     pages,
     plan_catalog,
     stripe,
+    team,
+    team_pages,
 )
 from .settings import EMAIL, Settings
 
@@ -93,19 +95,22 @@ def session_response(token: str, cookie: str, secure: bool, path='/'):
     return response
 
 
-async def read_form(request):
+async def read_form(request, *, grants=False):
     if request.headers.get('content-type', '').split(';')[0] != 'application/x-www-form-urlencoded':
         raise accounts.Denied('表单格式不正确。')
     body = bytearray()
     async for chunk in request.stream():
-        if len(body) + len(chunk) > 8192:
+        if len(body) + len(chunk) > (256 * 1024 if grants else 8192):
             raise accounts.Denied('表单超出长度限制。')
         body.extend(chunk)
     try:
-        values = parse_qs(body.decode('ascii'), max_num_fields=12, errors='strict')
+        values = parse_qs(body.decode('ascii'), max_num_fields=3000 if grants else 12, errors='strict')
     except ValueError:
         raise accounts.Denied('表单格式不正确。') from None
-    return {key: vals[0] for key, vals in values.items()}
+    form = {key: vals[0] for key, vals in values.items()}
+    if grants:
+        form['account'] = values.get('account', [])
+    return form
 
 
 def workspace_key(slot):
@@ -181,27 +186,31 @@ async def mail_flow(request, token, user, purpose):
             or (purpose != 'bind' and user)
             or (purpose == 'bind' and (member == accounts.ADMIN or not user or user['temporary'] or user['email']))):
         return pages.notice('此功能未开放，或请先退出已登录的账号。', 403)
+
+    def render(address=None, **kwargs):
+        return pages.mail_form(purpose, address, child=bool(user and user['parent_slot']), **kwargs)
+
     if request.method in SAFE:
-        return pages.mail_form(purpose)
+        return render()
     if request.method != 'POST':
         return Response(status_code=405)
     try:
         form = await read_form(request)
     except accounts.Denied as exc:
-        return pages.mail_form(purpose, error=str(exc))
+        return render(error=str(exc))
     address = form.get('email', '').strip().lower()
     if not EMAIL.fullmatch(address) or len(address) > 80:
-        return pages.mail_form(purpose, email_value=address, error='请输入有效的邮箱地址（最多 80 位）。')
+        return render(email_value=address, error='请输入有效的邮箱地址（最多 80 位）。')
     if form.get('step') == 'send':
-        response = pages.mail_form(purpose, address)
+        response = render(address)
         response.background = BackgroundTask(mail.send_code, config, state.origin, member, token, purpose, address)
         return response
     if form.get('step') != 'confirm':
-        return pages.mail_form(purpose, email_value=address, error='请重新申请验证码。')
+        return render(email_value=address, error='请重新申请验证码。')
     try:
         await run_in_threadpool(mail.confirm, state.pool, member, token, purpose, form)
     except accounts.Denied as exc:
-        return pages.mail_form(purpose, address, error=str(exc), label=form.get('label', ''))
+        return render(address, error=str(exc), label=form.get('label', ''))
     if purpose == 'bind':
         return pages.success('邮箱已验证', '以后可通过邮箱找回密码。', '/account', '返回账号安全')
     return pages.success('注册成功' if purpose == 'register' else '密码已更新',
@@ -290,9 +299,118 @@ async def admin_portal(request, user, token):
     return pages.notice('管理员不能进入会员的工作台。', 403)
 
 
+async def team_request(user, action, **payload):
+    """Use a fixed internal endpoint. The browser cannot supply a destination or grants."""
+    workspace = user['workspace']
+    try:
+        headers = service_headers(workspace, user['binding'])
+        headers['x-creatorhub-actor'] = 'member:' + user['slot']
+        async with httpx.AsyncClient(timeout=12, trust_env=False) as client:
+            result = await client.post(f'http://{workspace}:8000/_internal/team', headers=headers,
+                                       json={'action': action, **payload})
+            if result.status_code == 403:
+                raise accounts.Denied('账号授权已变化，请刷新工作台。')
+            if action == 'sync' and result.status_code >= 400:
+                raise accounts.Denied('暂时无法同步作品，请联系主账号检查平台登录状态和同步服务。')
+            result.raise_for_status()
+            return result.json()
+    except (httpx.HTTPError, OSError, ValueError):
+        raise accounts.Denied('暂时无法连接工作台，请稍后重试。') from None
+
+
+async def team_portal(request, user, token):
+    path = '/member/team'
+    slot = user['slot']
+    assigned = user['workspace'] in request.app.state.pool
+    if request.method == 'POST':
+        form = await read_form(request, grants=True)
+        admin_forms.claim(token, path, form)
+        action = form.get('action')
+        result = {'action': action, 'member': form.get('member', '')}
+        try:
+            keys = form.pop('account')
+            if action in ('create', 'assign') and keys:
+                if not assigned:
+                    raise accounts.Denied('工作台尚未分配。')
+                catalog = await team_request(user, 'directory')
+                if not set(keys).issubset(row['key'] for row in catalog['accounts']):
+                    raise accounts.Denied('可分配的账号已变化，请重新选择。')
+            issued = await run_in_threadpool(team.manage, slot, token, form, account_keys=keys)
+            if issued:
+                result['member'], result['temporary'] = issued
+        except accounts.Denied as exc:
+            result.update(error=str(exc), label=form.get('label', '')[:48], username=form.get('username', '')[:80])
+        return redirect(path + '?receipt=' + admin_forms.receipts.put(token, path, result) + '#result')
+    if request.method not in SAFE:
+        return Response(status_code=405)
+    result = None
+    if request.method == 'GET':
+        result = admin_forms.receipts.take(token, path, request.query_params.get('receipt'))
+    owner, seats, members = await run_in_threadpool(team.roster, slot, token)
+    directory = None
+    if assigned and (seats or members):
+        try:
+            directory = (await team_request(owner, 'directory'))['accounts']
+        except accounts.Denied:
+            pass  # Allow pause, reset and removal during a workspace outage.
+    return team_pages.roster(owner, seats, members, directory, request.query_params.get('edit'),
+                             admin_forms.forms.put(token, path), result)
+
+
+def record_team_action(actor, key, action):
+    with database.database() as db:
+        accounts.audit(db, actor, '更新平台账号备注' if action == 'edit' else '同步账号作品', key)
+
+
+async def restricted_workspace(request, user, token):
+    path = request.scope['path']
+    if path == '/member' and request.method in SAFE:
+        return redirect('/workspace')
+    # Default deny. In particular, never proxy the full workbench, even for GETs.
+    if path != '/workspace' or request.method not in SAFE | {'POST'}:
+        if path.startswith('/api/'):
+            return JSONResponse({'detail': '请在授权工作台管理已分配的账号。'}, 403)
+        return pages.notice('此功能仅面向主账号或管理员。', 403)
+    if user['workspace'] not in request.app.state.pool:
+        return pages.notice('工作台暂时不可用，请联系主账号。', 403)
+    if request.method == 'POST':
+        form = await read_form(request)
+        admin_forms.claim(token, path, form)
+    member, grants = await run_in_threadpool(team.access, user['slot'], token)
+    if request.method == 'POST':
+        key = form.get('target', '')
+        action = form.get('action')
+        if key not in grants or action not in ('edit', 'sync'):
+            return pages.notice('未获此账号的操作权限。', 403)
+        try:
+            await team_request(member, action, grants=grants, target=key,
+                               alias=form.get('alias', ''), tags=form.get('tags', ''))
+            await run_in_threadpool(record_team_action, member['slot'], key, action)
+            message = '备注和标签已更新。' if action == 'edit' else '已提交作品同步。稍后刷新即可查看最新作品。'
+        except accounts.Denied as exc:
+            message = str(exc)
+        receipt = admin_forms.receipts.put(token, path, message)
+        return redirect(f'/workspace?account={key}&receipt={receipt}#result')
+    target = request.query_params.get('account', '')
+    if target and target not in grants:
+        return pages.notice('此账号已取消授权或不存在。', 403)
+    status = admin_forms.receipts.take(token, path, request.query_params.get('receipt')) if request.method == 'GET' else ''
+    info = {'accounts': [], 'recent': []}
+    if grants:
+        try:
+            info = await team_request(member, 'workspace', grants=grants, target=target)
+        except accounts.Denied as exc:
+            status = str(exc)
+    return team_pages.workspace(member, info, target, admin_forms.forms.put(token, path), status)
+
+
 async def member_portal(request, user, token):
     state = request.app.state
     path, method = request.scope['path'], request.method
+    if user['parent_slot']:
+        return await restricted_workspace(request, user, token)
+    if path == '/member/team':
+        return await team_portal(request, user, token)
     member, workspace = user['slot'], user['workspace']
     assigned = workspace in state.pool
     if method in SAFE and path == '/member':
@@ -327,7 +445,7 @@ async def member_portal(request, user, token):
     if (path.startswith('/api/') and (method not in SAFE or 'x-jhub-view' in request.headers)
             and request.headers.get('x-jhub-view') != view):
         return JSONResponse({'detail': '登录身份已变更，请重新打开工作台。'}, 409)
-    return await proxy(request, workspace, user['binding'], view, token)
+    return await proxy(request, workspace, user, view, token)
 
 
 async def dispatch(request: Request):
@@ -365,7 +483,7 @@ async def dispatch(request: Request):
     if method in SAFE and path in ('/_hub/glasswork.css', '/_hub/glasswork.js', '/_hub/glasswork-LICENSE.txt'):
         name = path.rsplit('/', 1)[1]
         return FileResponse(ROOT.parent / 'app/web' / name)
-    if method in SAFE and path in ('/_hub/portal.js', '/_hub/forms.js'):
+    if method in SAFE and path in ('/_hub/portal.js', '/_hub/forms.js', '/_hub/team.js', '/_hub/console.js'):
         return FileResponse(ROOT / path.rsplit('/', 1)[1], media_type='text/javascript')
     if method in SAFE and path.startswith('/_hub/covers/'):
         name = path.removeprefix('/_hub/covers/').removesuffix('.webp')
@@ -374,7 +492,7 @@ async def dispatch(request: Request):
             return Response(status_code=404)
         return FileResponse(ROOT.parent / 'app/web/covers' / f'{name}.webp', media_type='image/webp',
                             headers={'Cache-Control': 'public, max-age=86400'})
-    if method in SAFE and path in ('/_hub/portal.css', '/_hub/forms.css', '/_hub/console.css'):
+    if method in SAFE and path in ('/_hub/portal.css', '/_hub/forms.css', '/_hub/console.css', '/_hub/team.css'):
         return FileResponse(ROOT / path.rsplit('/', 1)[1], media_type='text/css')
     if method in SAFE and path in ('/_hub/j-hub.svg', '/favicon.ico'):
         return FileResponse(ROOT.parent / 'app/web/j-hub.svg', media_type='image/svg+xml')
@@ -423,7 +541,7 @@ async def dispatch(request: Request):
                 return pages.welcome(await run_in_threadpool(config.with_current_plans))
             if method in SAFE and path == '/admin/plans':
                 return pages.login(True, config, return_to='/admin/plans')
-            if method in SAFE and path in ('/', '/login', '/admin', '/admin/login', '/member', '/account', '/workspace'):
+            if method in SAFE and path in ('/', '/login', '/admin', '/admin/login', '/member', '/member/team', '/account', '/workspace'):
                 return pages.login(path.startswith('/admin'), config)
             if path.startswith('/api/'):
                 return JSONResponse({'detail': '登录已过期，请刷新并重新登录'}, 401)
@@ -472,7 +590,7 @@ RESPONSE_HEADERS = {'content-type', 'content-length', 'content-range', 'accept-r
                     'x-frame-options', 'x-request-id', 'referrer-policy', 'content-encoding', 'retry-after'}
 
 
-async def proxy(request: Request, slot: str, binding: str, view: str, token: str):
+async def proxy(request: Request, slot: str, user, view: str, token: str):
     # Destination is entirely operator-defined. A user-supplied URL, Host,
     # Authorization, forwarding headers and cookies can never select another tenant.
     try:
@@ -481,7 +599,10 @@ async def proxy(request: Request, slot: str, binding: str, view: str, token: str
             path += b'?' + request.scope['query_string']
         url = httpx.URL(scheme='http', host=slot, port=8000, raw_path=path)
         headers = {k: v for k, v in request.headers.items() if k in REQUEST_HEADERS}
-        headers.update(service_headers(slot, binding))
+        headers.update(service_headers(slot, user['binding']))
+        if request.scope['path'] == '/workspace':
+            headers['x-jhub-role'] = 'owner'
+            headers['x-jhub-identity'] = quote(user['login'], safe='')
         headers['x-jhub-view'] = view
         upstream = httpx.Request(request.method, url, headers=headers,
                                  content=request.stream() if request.method not in SAFE else None,

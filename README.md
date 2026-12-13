@@ -63,13 +63,21 @@
 
 ### J-hub 容器版（1Panel）
 
-1. 在私有仓库 **Actions → Docker images** 选择 `main` 运行。成功后会发布同版本的应用和迁移镜像：`ghcr.io/jacqueshuang-fresnostate/j-hub:latest`、`ghcr.io/jacqueshuang-fresnostate/j-hub-flyway:latest`（其他仓库所有者请同时替换两处路径）。
-2. 在 1Panel 登录私有 GHCR，进入「容器 → 编排 → 创建编排 → 编辑器」，粘贴 [SaaS 编排](docker-compose.saas.yml) 或 [单机编排](docker-compose.yml)。两者默认均只监听服务器 `127.0.0.1:18080`。
-3. SaaS 版在 `gateway` 终端读取 `cat /var/lib/jhub/initial-admin-password`，在 `http://localhost:18080/admin` 用 `admin` 登录，首次改密后可发放邀请码或直接创建会员。单机版在 `j-hub` 终端读取 `cat /var/lib/jhub/access-password`。远程使用 SSH 隧道，具体步骤、HTTPS 与安全边界见[部署说明](docker/README.md)。
+1. 在目标仓库的 **Actions → Docker images** 运行目标版本。构建成功后，会员版从该次运行的 **Artifacts** 下载 `j-hub-1panel-完整提交哈希`，解压得到 `docker-compose.1panel.yml`。文件固定应用、Flyway 和 MySQL 的镜像摘要。
+2. 确认 1Panel 能拉取对应镜像，在「容器 → 编排 → 创建编排 → 编辑器」粘贴上述文件全文。单机版使用[单机编排](docker-compose.yml)。两者默认只监听服务器 `127.0.0.1:18080`。远程访问请先按[部署说明](docker/README.md)建立 SSH 隧道。
+3. 会员版在 `gateway` 终端执行 `cat /var/lib/jhub/initial-admin-password`，到 `http://localhost:18080/admin` 用 `admin` 登录并改密。单机版在 `j-hub` 终端执行 `cat /var/lib/jhub/access-password`。
 
-会员和管理员使用**同一个站点**。会员在 `/` 登录，进入 `/member` 查看套餐、用量和订单，再进入 `/workspace`。管理员在 `/admin` 进入「会员管理 → 管理会员」，可直接开通、续期、切换或取消管理员开通的套餐，无需启用收款。已付款的权益和待付款订单会受保护。在「会员方案」（`/admin/plans`）可修改三档套餐的名称、价格和额度，保存后即可生效。默认配备两个隔离工作台，满员后新会员可注册登录但需等候分配，不能下单。扩容无需添加 DNS 记录。
+**会员版共用一个站点。** 管理员、会员主账号和子账户各有自己的操作范围。
 
-会员版内置 **MySQL 8.4**，将账号、订阅、订单、计量与审计持久化到 `mysql-data` 卷。**Flyway** 在网关启动前[建表并初始化套餐与管理员](saas/migrations)，密码随机生成。升级旧版前先停机备份、保留编排名和所有卷，首次启动会迁入旧会员库，需重新登录。个人工作台的内容库仍独立使用 SQLite。
+| 身份 | 入口和常用操作 |
+| --- | --- |
+| 管理员 | 在 `/admin` 的侧栏选择「会员管理」，点击表格行内的「管理」打开抽屉，查看名额和工作台分配、开通或续期套餐、暂停账号。侧栏「会员方案」可调整名称、价格与各项额度。 |
+| 会员主账号 | 在 `/` 登录，到 `/member` 查看用量、套餐和订单，在「团队成员」新建子账户并逐个勾选可操作的平台账号。 |
+| 团队子账户 | 用独立账号登录，在 `/workspace` 查看已授权的平台账号和最近作品，修改内部备注与标签、同步作品。发布、收款和成员管理由相应的主账号或管理员操作。 |
+
+免费版、专业版、企业版默认分别提供 **0、3、10 个子账户名额**。免费版固定为 0，付费档可设为 0–100。子账户共用主账号的工作台和额度，默认两个隔离工作台可分配给两个主账号。套餐到期回到免费版后，子账户暂时无法访问，已有成员和授权记录保留。详见[团队成员与授权](docker/README.md#团队成员与授权)。
+
+会员版使用 MySQL 8.4 保存会员、套餐、订单、团队授权和审计，各工作台独立使用 SQLite 保存内容。升级到含 [Flyway V5](saas/migrations/V5__team_accounts.sql) 的版本前，先停机备份全部卷并保留原镜像和编排。请按[升级与回滚说明](docker/README.md#v5-升级与回滚)成套更新应用与迁移镜像。
 
 [登录页](assets/screenshots/saas-login.jpg) · [会员中心示例](assets/screenshots/saas-member.png) · [管理后台示例](assets/screenshots/saas-console.png) · [SMTP、动态口令、银行转账、Stripe、扩容和备份恢复配置](docker/README.md)。会员套餐按 30 天预付，不自动扣款。默认未开启公开注册和收款，对外运营前还需取得授权、配置安全策略并完成真实环境验收。
 

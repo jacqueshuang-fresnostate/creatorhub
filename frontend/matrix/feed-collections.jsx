@@ -961,7 +961,7 @@ export function FeedCollectionsCenter({ ctx }) {
         {subTab === "works" ? (
           <div className="fc-works-section">
             {/* Filters — signal presets + search + balanced facet row */}
-            <div className="fc-filters">
+            <div className="fc-filters" data-glasswork="">
               <div className="fc-filter-row is-primary">
                 <label className="wb-search-field fc-search">
                   <Icon name="search" />

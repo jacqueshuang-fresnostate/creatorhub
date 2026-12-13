@@ -31,7 +31,7 @@ def current_plan(owner, now=None):
 
 
 def _limits(db, config, owner, now, debit=False):
-    slot = owner['slot']
+    slot = owner['parent_slot'] or owner['slot']
     plan = config.plans[current_plan(owner, now)]
     period = month(now)
     row = db.execute('SELECT ai FROM ai_usage WHERE slot=%s AND month=%s', (slot, period)).fetchone()
@@ -50,7 +50,7 @@ def limits(config, slot, debit=False):
     with database() as db:
         lock = ' FOR UPDATE' if debit else ''
         owner = db.execute('SELECT * FROM owners WHERE slot=%s AND active=1' + lock, (slot,)).fetchone()
-        if slot == ADMIN or not owner or owner['temporary']:
+        if slot == ADMIN or not owner or owner['temporary'] or owner['parent_slot']:
             raise Denied('工作区当前不可用。')
         return _limits(db, config, owner, int(time.time()), debit)
 
@@ -69,17 +69,21 @@ class Subscription:
     limits: dict[str, int]
     pending: Mapping | None
     now: int
+    team_active: int = 0
 
 
 def subscription_snapshot(config, slot, token):
     """Read after workspace I/O, serialized with settlement and catalog changes."""
     with database(write=True) as db:
         owner = require_user(db, slot, token)
+        if owner['parent_slot']:
+            raise Denied('请由团队主账号查看套餐与用量。')
         now = int(time.time())
         expire_transfers(db, now, slot)
         config = replace(config, plans=read_plans(db))
         pending = db.execute("SELECT * FROM orders WHERE pending_slot=%s", (slot,)).fetchone()
-        return Subscription(owner, config, _limits(db, config, owner, now), pending, now)
+        active = db.execute('SELECT COUNT(*) AS n FROM owners WHERE parent_slot=%s AND active=1', (slot,)).fetchone()
+        return Subscription(owner, config, _limits(db, config, owner, now), pending, now, active['n'])
 
 
 def subscription_version(owner, now):
@@ -116,6 +120,8 @@ def new_order(config, slot, token, plan, nonce, *, expected_revision='', expecte
         order_id = 'J' + hashlib.sha256(f'{slot}:{nonce}:{plan}'.encode()).hexdigest()[:24].upper()
     with database(write=True) as db:
         user = require_user(db, slot, token)
+        if user['parent_slot']:
+            raise Denied('只有团队主账号可以订购套餐。')
         now = int(time.time())
         if retry_order is None and expected_subscription != subscription_version(user, now):
             raise PlanConflict('订阅状态已变化。请返回会员中心查看最新套餐和到期时间，避免重复付款。')
@@ -225,7 +231,9 @@ def _late_receipt(order, form, now):
 def transfer_action(config, slot, token, form):
     action = form.get('action')
     with database(write=True) as db:
-        require_user(db, slot, token, form.get('current', '') if slot == ADMIN else None)
+        user = require_user(db, slot, token, form.get('current', '') if slot == ADMIN else None)
+        if user['parent_slot']:
+            raise Denied('子账户不能操作订单。')
         now = int(time.time())
         expire_transfers(db, now)
         row = db.execute("SELECT * FROM orders WHERE id=%s AND channel='transfer'", (form.get('order'),)).fetchone()

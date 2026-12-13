@@ -58,7 +58,8 @@ def send_code(config, origin, slot, token, purpose, address):
                 return
             target = ''
         elif purpose == 'recover':
-            if (not existing or existing['email'] != address or not existing['active'] or existing['slot'] == ADMIN or slot):
+            if (not existing or existing['email'] != address or existing['slot'] == ADMIN or slot
+                    or not accounts.effective_user(db, existing)):
                 return
             target = existing['slot']
         else:
@@ -103,8 +104,9 @@ def confirm(pool, slot, token, purpose, form):
             target = accounts.create_member(db, pool, address, form.get('label', ''), verified=True)
             accounts._set_password(db, target, password, False)
             audit(db, target, '邮箱注册会员', target)
-        elif (purpose == 'recover' and existing and existing['active'] and existing['email'] == address
-              and target == existing['slot'] and target != ADMIN and not slot):
+        elif (purpose == 'recover' and existing and existing['email'] == address
+              and target == existing['slot'] and target != ADMIN and not slot
+              and accounts.effective_user(db, existing)):
             accounts._set_password(db, target, password, False)
             audit(db, target, '通过邮箱重置密码', target)
         elif purpose == 'bind' and slot == target and slot != ADMIN and (not existing or existing['slot'] == slot):

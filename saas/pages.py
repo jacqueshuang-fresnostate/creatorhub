@@ -23,6 +23,17 @@ def money(cents):
 
 
 ICONS = {
+    'users': 'M15 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM16 4a3.5 3.5 0 0 1 0 7m2 3a4 4 0 0 1 4 4v2',
+    'layers': 'm12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5',
+    'ticket': 'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4V5ZM14 5v3m0 3v2m0 3v3',
+    'audit': 'M12 21H5V3h10l4 4v4m-5-8v5h5M8 9h3m-3 4h2m9.5 3.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Zm-1 2.5 3 3',
+    'shield': 'm12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5l8-3ZM8 11l3 3 5-5',
+    'grid': 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    'menu': 'M4 5h16M4 12h16M4 19h16',
+    'logout': 'M12 3H4v18h8m-2-9h12m-5-5 5 5-5 5',
+    'close': 'm6 6 12 12M18 6 6 18',
+    'crown': 'm3 6 5 5 4-7 4 7 5-5-2 11H5L3 6Zm3 14h12',
+
     'next': 'M4 12h16m-7-7 7 7-7 7',
     'chevron': 'm6 9 6 6 6-6',
     'plus': 'M5 12h14M12 5v14',
@@ -77,13 +88,16 @@ def gallery(start):
         </div></figure>'''
 
 
-def page(title, body, *, wide=False, status=200, cover='coast', admin=False, signed_in=False):
+def page(title, body, *, wide=False, status=200, cover='coast', admin=False, signed_in=False, child=False):
     nonce = token_hex(16)
     brand = '<a href="/" class="brand" aria-label="J-hub 首页"><img src="/_hub/j-hub.svg" width="38" height="38" alt="">J-hub</a>'
     theme = f'''<button type="button" class="theme" hidden aria-label="切换明暗模式">{icon('moon')}{icon('sun')}</button>'''
     stylesheet = '<link rel="stylesheet" href="/_hub/console.css">' if wide else ''
     if wide:
-        content = f'<main class="console"><header data-glasswork>{brand}{navigation(title, admin)}{theme}{LOGOUT}</header>{body}</main>'
+        if title in ('团队成员', '工作台'):
+            stylesheet += f'<link rel="stylesheet" href="/_hub/team.css"><script defer nonce="{nonce}" src="/_hub/team.js"></script>'
+        stylesheet += f'<script defer nonce="{nonce}" src="/_hub/console.js"></script>'
+        content = shell(title, body, brand, theme, admin, child)
     else:
         nav = ''
         if not signed_in:
@@ -97,7 +111,18 @@ def page(title, body, *, wide=False, status=200, cover='coast', admin=False, sig
     return HTMLResponse(f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)} · J-hub</title>
 <meta name="color-scheme" content="light dark">
-<script nonce="{nonce}">try {{ const t=localStorage.getItem('jhub-portal-theme'); if(t==='dark'||t==='light') document.documentElement.dataset.theme=t }} catch {{}}</script>
+<script nonce="{nonce}">
+try {{
+  const root=document.documentElement.dataset;
+  let prefs;
+  try {{ prefs=JSON.parse(localStorage.getItem('creatorhub-appearance')) }} catch {{}}
+  const valid=['light','dark','system'];
+  const mode=valid.includes(prefs?.theme) ? prefs.theme : localStorage.getItem('jhub-portal-theme');
+  root.themeMode=valid.includes(mode) ? mode : 'system';
+  root.theme=root.themeMode==='system' ? (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : root.themeMode;
+  root.transparency=prefs?.transparency==='reduced' ? 'reduced' : 'system';
+}} catch {{}}
+</script>
 <link rel="icon" href="/_hub/j-hub.svg"><link rel="stylesheet" href="/_hub/portal.css">
 {stylesheet}<link rel="stylesheet" href="/_hub/forms.css">
 <link rel="stylesheet" href="/_hub/glasswork.css">
@@ -210,7 +235,7 @@ def invitations(number, code, submission):
         {pager(number, len(records) > 20)}''', wide=True, admin=True)
 
 
-def mail_form(purpose, address=None, *, error='', email_value='', label=''):
+def mail_form(purpose, address=None, *, child=False, error='', email_value='', label=''):
     title = mail.PURPOSES[purpose]
     hint = {'register': '验证邮箱后创建会员账号。', 'recover': '请输入账号绑定的已验证邮箱。',
             'bind': '验证后可通过此邮箱找回密码。'}[purpose]
@@ -236,7 +261,7 @@ def mail_form(purpose, address=None, *, error='', email_value='', label=''):
     body = f'''<h1>{title}</h1><p>{hint}</p><form class="auth-form" method="post" action="/{purpose}">
         {form_error(error)}{fields}</form>{mail_actions}<p class="help">{back}</p>'''
     if purpose == 'bind':
-        return page('账号安全', f'<div class="account-bind" data-glasswork>{body}</div>', wide=True, status=400 if error else 200)
+        return page('账号安全', f'<div class="account-bind" data-glasswork>{body}</div>', wide=True, child=child, status=400 if error else 200)
     return page(title, body, status=400 if error else 200)
 
 
@@ -256,28 +281,65 @@ def account(user, config, *, error='', return_to=''):
     details = f'<div><dt>登录账号</dt><dd>{login}</dd></div>'
     if not admin:
         plan = config.plans[billing.current_plan(user)]
-        details += f'<div><dt>当前套餐</dt><dd><a href="/member">{escape(plan.name)}</a></dd></div>'
+        if user['parent_slot']:
+            details += '<div><dt>身份</dt><dd>团队子账户</dd></div>'
+        else:
+            details += f'<div><dt>当前套餐</dt><dd><a href="/member">{escape(plan.name)}</a></dd></div>'
         if config.smtp_host:
             email = escape(user['email']) if user['email'] else '<a href="/bind">绑定邮箱</a>'
             details += f'<div><dt>找回密码邮箱</dt><dd>{email}</dd></div>'
     return page('账号安全', f'''<h1>账号安全</h1><div class="account-settings">
         <section data-glasswork><h2>{label}</h2><dl>{details}</dl></section><section data-glasswork><h2>修改密码</h2>{form}</section></div>''',
-                wide=True, admin=admin, status=status)
+                wide=True, admin=admin, status=status, child=bool(user['parent_slot']))
 
 
-def navigation(title, admin):
-    links = [('/admin', '会员管理'), ('/admin/plans', '会员方案'), ('/admin/invites', '邀请码'),
-             ('/admin/orders', '订单管理'), ('/admin/audit', '操作审计')] if admin else [
-        ('/member', '会员中心'), ('/member/orders', '我的订单')]
-    links.append(('/account', '账号安全'))
-    nav = ''.join(f'<a href="{link}"' + (' aria-current="page"' if name == title else '') + f'>{name}</a>' for link, name in links)
-    label = '管理后台' if admin else '会员服务'
-    return f'<nav class="console-nav{" admin-nav" if admin else ""}" aria-label="{label}">{nav}</nav>'
+def shell(title, body, brand, theme, admin, child):
+    role = '平台管理员' if admin else '团队子账户' if child else '主账号'
+    section = '管理后台' if admin else '会员服务'
+    home = '/admin' if admin else '/workspace' if child else '/member'
+    if admin:
+        primary = [('/admin', '会员管理', 'users'), ('/admin/plans', '会员方案', 'layers'),
+                   ('/admin/orders', '订单管理', 'order'), ('/admin/invites', '邀请码', 'ticket')]
+    elif child:
+        primary = [('/workspace', '工作台', 'grid')]
+    else:
+        primary = [('/member', '会员中心', 'card'), ('/workspace', '工作台', 'grid'),
+                   ('/member/team', '团队成员', 'users'), ('/member/orders', '我的订单', 'order')]
+    system = [('/admin/audit', '操作审计', 'audit')] if admin else []
+    system.append(('/account', '账号安全', 'shield'))
+
+    def links(items):
+        return ''.join(f'<a href="{url}" title="{label}" aria-label="{label}"'
+                       + (' aria-current="page"' if label == title else '')
+                       + f'>{icon(symbol)}<span>{label}</span></a>' for url, label, symbol in items)
+
+    return f'''<div class="console">
+      <div class="rail" id="console-rail" data-glasswork>
+        {brand}<nav class="console-nav" aria-label="{section}">
+          <b>{'运营管理' if admin else '工作空间'}</b>{links(primary)}
+          <b>系统</b>{links(system)}</nav>
+      </div>
+      <div class="desk">
+        <header class="control-bar" data-glasswork>
+          <button class="rail-switch" type="button" hidden aria-label="切换导航" aria-controls="console-rail">{icon('menu')}</button>
+          <nav class="crumb" aria-label="当前位置"><a href="{home}">{section}</a><span>{escape(title)}</span></nav>
+          {theme}<details class="profile-menu"><summary class="profile" aria-label="{role}菜单">
+            <span aria-hidden="true">{'A' if admin else 'J'}</span><b>{role}</b>{icon('chevron')}</summary>
+            <div class="profile-options" data-glasswork><a href="/account">{icon('shield')}账号安全</a>
+              {LOGOUT}</div></details>
+          <form method="post" action="/logout"><button aria-label="退出登录" title="退出登录">{icon('logout')}</button></form>
+        </header>
+        <main class="content" id="console-content">{body}</main>
+      </div>
+      <dialog id="nav-drawer" class="side-dialog" data-glasswork aria-label="{section}">
+        <button type="button" class="dismiss" aria-label="关闭导航">{icon('close')}</button>
+      </dialog>
+    </div>'''
 
 
 def metrics(items):
-    cells = ''.join(f'<div><dt>{icon(symbol)}{name}</dt><dd>{value}</dd></div>' for symbol, name, value in items)
-    return f'<dl class="metrics" data-glasswork>{cells}</dl>'
+    cells = ''.join(f'<div data-glasswork><dt>{icon(symbol)}{name}</dt><dd>{value}</dd></div>' for symbol, name, value in items)
+    return f'<dl class="metrics indicators">{cells}</dl>'
 
 
 def membership(user, config, now=None):
@@ -297,6 +359,7 @@ EXPIRIES = {'7': '7 天内到期', '30': '30 天内到期', 'expired': '已到�
 
 def member_filters(params):
     return {key: value for key, value in (
+        ('size', params.get('size') if params.get('size') in ('20', '50') else ''),
         ('q', params.get('q', '')[:80].strip()),
         ('status', params.get('status') if params.get('status') in MEMBER_STATES else ''),
         ('tier', params.get('tier') if params.get('tier') in plan_catalog.PLAN_CODES else ''),
@@ -323,7 +386,7 @@ def grant_form(user, config, pool, now, target, fields, submitted):
     if reason:
         return f'<p class="grant-block"><b>开通套餐</b> {escape(reason)}</p>'
     active = user['gift_until'] > now
-    plans = {code: tier.name for code, tier in config.plans.items() if code != 'free'}
+    plans = {code: f'{tier.name} · {tier.seats} 个子账户' for code, tier in config.plans.items() if code != 'free'}
     if active:
         plans['free'] = '取消开通，恢复免费档'
     current = user['gift_plan'] if active else ''
@@ -351,17 +414,29 @@ def member_row(user, config, pool, now, target, submission, result):
     toggle = ('disable', '暂停会员') if user['active'] else ('enable', '恢复会员')
     plan, term = membership(user, config, now)
     fields = f'{submission}<input type="hidden" name="member" value="{member}">'
-    expanded = result.get('member') == user['slot']
+    expanded = result.get('member') == user['slot'] and bool(result.get('error'))
     submitted = result if expanded and result.get('error') else {}
     grant = grant_form(user, config, pool, now, target, fields, submitted)
-    return f'''<details class="member-row"{" open" if expanded else ""}><summary class="member-summary">
+    seats = config.plans[billing.current_plan(user, now)].seats
+    until = max(user['valid_until'], user['gift_until'])
+    end = stamp(until).split()[0] if until > now else '已到期' if until else '长期有效'
+    workspace = escape(user['workspace']) if not allocation else '待分配'
+    return f'''<details class="member-row" data-drawer="管理会员"{" open" if expanded else ""}>
+      <summary class="member-summary">
       <span class="person"><i aria-hidden="true">{escape(user['label'][:1])}</i><span><b>{name}</b><small>{account}</small></span></span>
-      <span class="member-plan"><b>{plan}</b><small>{term}</small></span>
-      <span class="member-status"><span class="status {status_class}">{state}</span>{allocation}</span>
-      <span class="manage-hint">管理会员 {icon('chevron')}</span></summary><div class="expanded">
+      <span class="member-plan">{plan}</span>
+      <span class="term">{end}</span>
+      <span class="seats"><span>子账户 </span>{min(user['team_active'], seats)} / {seats}</span>
+      <span class="workspace">{workspace}</span>
+      <span class="member-status"><span class="status {status_class}">{state}</span></span>
+      <span class="manage-hint">管理 {icon('chevron')}</span></summary>
+      <div class="expanded"><h3>{name}</h3><p>{account}</p>
+      <p class="current-tier">{plan} · {term}</p>
       <dl class="member-facts"><div><dt>会员编号</dt><dd>{member}</dd></div>
       <div><dt>验证邮箱</dt><dd>{escape(user['email'] or '未绑定')}</dd></div>
-      <div><dt>工作台</dt><dd>{escape(user['workspace'] or '待分配')}</dd></div></dl>
+      <div><dt>工作台</dt><dd>{escape(user['workspace'] or '待分配')}</dd></div>
+      <div><dt>子账户 · 启用 / 名额</dt><dd>{user['team_active']} / {config.plans[billing.current_plan(user, now)].seats}
+      <small>共 {user['team_total']} 人</small></dd></div></dl>
       {grant}
       <form method="post" class="actions" data-member="{name}" action="{target}">{fields}
       <button class="subtle" name="action" value="reset">重置密码</button>
@@ -382,57 +457,86 @@ def directory_banner(result, label, url):
     return f'<aside id="result" role="status">{message[result["action"]]} <a href="{url}">完成</a></aside>'
 
 
-def directory_toolbar(filters, config, target, submission, result):
+def directory_toolbar(filters, config, size):
     tiers = {code: tier.name for code, tier in config.plans.items()}
     selects = ''.join(f'''<label><span>{title}</span><select name="{key}">
-        <option value="">全部{title}</option>{options(choices, filters.get(key))}</select></label>'''
-        for key, title, choices in [('status', '状态', MEMBER_STATES), ('tier', '套餐', tiers), ('expiry', '期限', EXPIRIES)])
-    clear = '<a class="clear-filter" href="/admin">清除筛选</a>' if filters else ''
-    retry = result.get('action') == 'create' and result.get('error')
-    return f'''<div class="toolbar">
-    <form method="get" action="/admin" class="search" role="search">
+        <option value="">{title}</option>{options(choices, filters.get(key))}</select></label>'''
+        for key, title, choices in [('status', '全部状态', MEMBER_STATES), ('tier', '全部套餐', tiers),
+                                    ('expiry', '到期时间', EXPIRIES)])
+    return f'''<form method="get" action="/admin" class="search" role="search">
+    <input type="hidden" name="size" value="{size}">
     <label class="directory-query">{icon('magnify')}<input type="search" name="q" aria-label="搜索会员名称、账号、邮箱或编号"
         placeholder="会员名称或账号" maxlength="80" value="{escape(filters.get('q', ''))}"></label>
-    {selects}<button class="subtle">搜索</button>{clear}</form>
-    <details class="add"{" open" if retry else ""}><summary class="primary">{icon('plus')}新增会员</summary>
+    {selects}<button>搜索</button><a class="clear-filter" href="/admin?size={size}">重置</a></form>'''
+
+
+def create_member(target, submission, result):
+    retry = result.get('action') == 'create' and result.get('error')
+    return f'''<details class="add" data-drawer="新增会员"{" open" if retry else ""}>
+    <summary class="primary">{icon('plus')}新增会员</summary>
     <form method="post" class="create" action="{target}">{submission}
-    <label>会员名称<input name="label" maxlength="48" placeholder="例如：北岸工作室" value="{escape(result.get('label',''))}" required></label>
+    <label>会员名称<input name="label" maxlength="48" placeholder="例如，北岸工作室" value="{escape(result.get('label',''))}" required></label>
     <label>登录账号<input name="username" placeholder="邮箱或英文账号" minlength="3" maxlength="80" autocomplete="off"
         value="{escape(result.get('username',''))}" required></label>
-    <button name="action" value="create">创建并生成临时密码</button></form></details></div>'''
+    <small>新会员首次登录须改密，分配工作台后可开通套餐。</small>
+    <button name="action" value="create">创建并生成临时密码</button></form></details>'''
+
+
+def member_pager(filters, number, total, size):
+    last = max(0, (total - 1) // size)
+    def button(index, label, direction):
+        content = icon('chevron')
+        if index < 0 or index > last:
+            return f'<span aria-disabled="true" class="{direction}">{content}</span>'
+        return f'<a href="{escape(directory_url(filters, index))}" class="{direction}" aria-label="{label}">{content}</a>'
+    other = ''.join(f'<input type="hidden" name="{key}" value="{escape(value)}">'
+                    for key, value in filters.items() if key != 'size')
+    sizes = options({str(n):f'{n} 条/页' for n in (10, 20, 50)}, str(size))
+    return f'''<nav class="member-pager" aria-label="会员分页"><span>共 {total} 条</span>
+      <form method="get" action="/admin">{other}<label><select name="size" aria-label="每页条数">{sizes}</select></label>
+      <noscript><button>切换</button></noscript></form>
+      {button(min(number - 1, last), '上一页', 'previous')}<b aria-current="page">{number + 1}</b>
+      {button(number + 1, '下一页', 'next-page')}</nav>'''
 
 
 def console(pool, config, filters, number, submission, result=None):
     result = result or {}
     issued = result.get('issued')
     stats = billing.operations()  # Expire old transfer orders before deciding which rows can be granted.
+    size = int(filters.get('size', 10))
     summary, matches, label = accounts.member_index(pool, filters.get('q', ''), number, issued[0] if issued else None,
-        status=filters.get('status'), tier=filters.get('tier'), expiry=filters.get('expiry'))
+        status=filters.get('status'), tier=filters.get('tier'), expiry=filters.get('expiry'), size=size)
     target = escape(directory_url(filters, number, edit=True))
     hidden = f'<input type="hidden" name="submission" value="{escape(submission)}">'
     banner = directory_banner(result, label, escape(directory_url(filters, number)))
-    toolbar = directory_toolbar(filters, config, target, hidden, result)
+    toolbar = directory_toolbar(filters, config, size)
     assigned = summary['assigned']
-    figures = metrics([('user', '全部会员', summary['total']), ('card', '有效付费会员', summary['paid']),
-                       ('order', '待付款订单', stats['pending']), ('coins', '累计实收（扣退款）', money(stats['net']))])
+    figures = metrics([('users', '全部会员', summary['total']), ('crown', '有效付费会员', summary['paid']),
+                       ('order', '待付款订单', stats['pending']), ('coins', '累计实收', money(stats['net']))])
     mode = {'off': '收款未开启', 'transfer': '转账核销', 'stripe': 'Stripe 测试' if '_test_' in config.stripe_key else 'Stripe 正式'}[config.payment]
     now = int(time.time())
-    rows = ''.join(member_row(o, config, pool, now, target, hidden, result) for o in matches[:20])
-    heading = '<div class="member-row table-head"><b>会员 / 账号</b><b>套餐权益</b><b>账号状态</b><b>操作</b></div>' if rows else ''
+    rows = ''.join(member_row(o, config, pool, now, target, hidden, result) for o in matches)
+    heading = '''<div class="member-row table-head"><b>会员信息</b><b>套餐</b><b>到期时间</b>
+        <b>子账户</b><b>工作台</b><b>账号状态</b><b>操作</b></div>'''
     if not rows:
-        message = '本页没有会员。' if number else '还没有会员。可以新增账号，或生成邀请码交给会员注册。'
-        rows = f'<p class="empty">{"没有匹配的会员，请调整筛选条件。" if filters else message}</p>'
-    links = ''
-    if number or len(matches) > 20:
-        prev = f'<a href="{escape(directory_url(filters, number - 1))}">上一页</a>' if number else ''
-        more = f'<a href="{escape(directory_url(filters, number + 1))}">下一页</a>' if len(matches) > 20 else ''
-        links = f'<div class="actions pager" role="navigation" aria-label="分页">{prev}<small>第 {number + 1} 页</small>{more}</div>'
-    return page('会员管理', f'''<h1>会员管理</h1>
-    <p>{'开放注册' if config.signup else '邀请注册'} · {mode} · {'管理员动态口令已启用' if config.totp else '管理员动态口令未启用'}</p>
-    {figures}{banner}<section class="directory" aria-label="会员目录">{toolbar}
-    <article class="ledger members">{heading}{rows}</article></section>{links}
-    <p class="note">工作台已分配 {assigned} / {len(pool)}，未分配会员 {summary['total'] - assigned} 人。扩容后按注册顺序分配。暂停账号会保留工作台和在途任务。</p>
-    <dialog class="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
+        if number or filters.keys() - {'size'}:
+            message = '没有匹配的会员' if not number else '本页没有会员'
+            action = '<a href="/admin">查看全部会员</a>'
+        else:
+            message = '还没有会员'
+            action = '点击「新增会员」创建账号，或<a href="/admin/invites">生成邀请码</a>让会员自行注册。'
+        rows = f'<div class="directory-empty">{icon("users")}<h2>{message}</h2><p>{action}</p></div>'
+    links = member_pager(filters, number, summary['filtered'], size)
+    return page('会员管理', f'''<div class="directory-head"><div><h1>会员管理</h1>
+      <p>工作台已分配 <strong>{assigned} / {len(pool)}</strong></p></div>
+      {create_member(target, hidden, result)}</div>
+    {figures}{banner}<section class="directory" aria-label="会员目录" data-glasswork>{toolbar}
+    <article class="ledger members">{heading}{rows}</article>{links}</section>
+    <p class="site-state">{'开放注册' if config.signup else '邀请注册'} · {mode} · {'管理员动态口令已启用' if config.totp else '管理员动态口令未启用'} · 累计实收已扣除退款</p>
+    <dialog id="member-drawer" class="side-dialog" data-glasswork aria-labelledby="drawer-title">
+      <div class="line"><h2 id="drawer-title"></h2><button type="button" class="dismiss" aria-label="关闭">{icon('close')}</button></div>
+      <div class="drawer-body"></div></dialog>
+    <dialog data-glasswork class="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
     <h2 id="confirm-title"></h2><p id="confirm-copy"></p>
     <form method="dialog" class="actions"><button class="subtle" value="cancel" autofocus>取消</button>
     <button value="ok">确认</button></form></dialog>''', wide=True, admin=True)
@@ -446,14 +550,15 @@ def plan_editor(code, plan, values, error):
     price = escape(values.get('price', current_price)) if code != 'free' else '0.00'
     price_attr = (f'min="{plan_catalog.MIN_PAID_CENTS // 100}" max="{plan_catalog.MAX_PAID_CENTS / 100:.2f}"'
                   if code != 'free' else 'readonly')
-    quotas = [('accounts', '平台账号（个）'), ('gib', '存储空间（GiB）'), ('ai', '每月 AI 调用（次）')]
+    quotas = [('accounts', '平台账号（个）'), ('seats', '子账户名额（人）'), ('gib', '存储空间（GiB）'), ('ai', '每月 AI 调用（次）')]
     quota_inputs = ''.join(f'''<label>{label}<input type="number" name="{key}" inputmode="numeric"
-        min="0" max="{plan_catalog.QUOTA_MAX}" step="1" value="{escape(values.get(key, str(getattr(plan, key))))}" required></label>'''
+        min="0" max="{plan_catalog.SEATS_MAX if key == 'seats' else plan_catalog.QUOTA_MAX}" step="1"
+        {'readonly' if key == 'seats' and code == 'free' else ''} value="{escape(values.get(key, str(getattr(plan, key))))}" required></label>'''
                           for key, label in quotas)
     return f'''<details class="plan-editor" data-glasswork id="edit-{code}"{' open' if error else ''}>
         <summary><span class="editor-name">{name}</span><span class="editor-price">{money(plan.cents).removesuffix('.00')}
         <small>{' / 30 天' if plan.cents else ' / 长期'}</small></span>
-        <span class="editor-limits"><span>{plan.accounts:,} 个账号</span><span>{plan.gib:,} GiB 存储</span>
+        <span class="editor-limits"><span>{plan.accounts:,} 个平台账号</span><span>{plan.seats} 个子账户</span><span>{plan.gib:,} GiB 存储</span>
         <span>每月 {plan.ai:,} 次 AI 调用</span></span><span class="editor-action">编辑 {icon('chevron')}</span></summary>
         <form class="editor-form" aria-label="编辑{name}" action="/admin/plans" method="post">
         <input type="hidden" name="code" value="{code}"><input type="hidden" name="revision" value="{plan.revision}">
@@ -469,7 +574,7 @@ def plan_editor(code, plan, values, error):
 
 def plan_settings(config, *, saved=False, error='', submitted=None, status=None):
     title = '会员方案'
-    intro = f'<h1>{title}</h1><p>价格用于新订单。修改额度后，同档会员从下次额度检查起使用新上限，已有文件和用量记录会保留。</p>'
+    intro = f'<h1>{title}</h1><p>价格用于新订单，额度对同档会员即时生效。调低子账户名额后，优先保留先创建且已启用的成员。</p>'
     submitted = submitted or {}
     code = submitted.get('code')
     # A stale POST must never be retried with an automatically refreshed revision.
@@ -500,11 +605,11 @@ def plans(config, user, pending, now):
             <button name="plan" value="{key}">{'续费' if key == active else '订购'} 30 天</button></form>'''
         price = money(plan.cents).removesuffix('.00')
         selected = '<span class="current">当前套餐</span>' if key == active else ''
-        included = ((f'{plan.accounts:,}', '平台账号', '个'), (f'{plan.gib:,}', '存储', ' GiB'),
+        included = ((f'{plan.accounts:,}', '平台账号', '个'), (str(plan.seats), '子账户', '人'), (f'{plan.gib:,}', '存储', ' GiB'),
                     (f'{plan.ai:,}', '每月 AI', '次'))
         quotas = ''.join(f'<div><dt>{label}</dt><dd>{amount}<small>{unit}</small></dd></div>'
                          for amount, label, unit in included)
-        items.append(f'''<li><div class="plan-identity"><b>{escape(plan.name)}</b>{selected}</div>
+        items.append(f'''<li data-glasswork><div class="plan-identity"><b>{escape(plan.name)}</b>{selected}</div>
             <dl class="plan-quotas">{quotas}</dl><div class="plan-rate"><strong>{price}</strong>
             <small>{' / 30 天' if plan.cents else ' / 长期'}</small></div>{action}</li>''')
     return '<ul class="plan-menu">' + ''.join(items) + '</ul>'
@@ -520,11 +625,12 @@ def welcome(config):
         comparison('价格', (money(p.cents).removesuffix('.00') for p in tiers)),
         comparison('有效期', ('30 天' if p.cents else '长期' for p in tiers)),
         comparison('平台账号', (f'{p.accounts:,} 个' for p in tiers)),
+        comparison('子账户', (f'{p.seats} 人' for p in tiers)),
         comparison('存储空间', (f'{p.gib:,} GiB' for p in tiers)),
         comparison('每月 AI 调用', (f'{p.ai:,} 次' for p in tiers)),
     ]
     create = '<a class="primary" href="/register">免费注册会员</a>' if config.signup else '<a class="primary" href="/join">使用邀请码注册</a>'
-    return page('会员方案', f'''<h1>会员方案</h1><p>比较账号数量、存储空间和 AI 用量。</p>
+    return page('会员方案', f'''<h1>会员方案</h1><p>比较团队名额、平台账号、存储和 AI 用量。</p>
     <table class="plan-table" aria-label="会员套餐对比"><thead><tr><th scope="col">权益</th>{headings}</tr></thead>
     <tbody>{''.join(rows)}</tbody></table><div class="actions join">{create}</div>
     <p class="note">付费套餐按 30 天预付，到期后回到{escape(config.plans['free'].name)}。AI 模型密钥需自备。</p>''', cover='train')
@@ -600,10 +706,16 @@ def subscription(snapshot, usage, assigned):
     action = f'<a class="primary" href="/workspace">进入工作台{icon("next")}</a>' if assigned else '<span class="status">等待分配工作台</span>'
     prompt = '<aside>工作台暂时不可用，使用量未能同步。请稍后重试或联系管理员。</aside>' if assigned and not usage else ''
     blocked = pending or not assigned or granted
+    seats = config.plans[billing.current_plan(user, now)].seats
+    active = snapshot.team_active
+    capacity = f'{min(active, seats)}<span> / {seats}</span>' if seats else '—'
+    team_hint = f'{active - seats} 人等待名额' if active > seats else ('管理成员' if seats else '查看团队')
+    figures.insert(1, f'''<div><dt>{icon("users")}子账户</dt><dd>{capacity}</dd>
+        <small><a href="/member/team">{team_hint}{icon("next")}</a></small></div>''')
     return page('会员中心', f'''<div class="line greeting"><div><h1>你好，{escape(user['label'])}</h1>
-    <p>{escape(user['login'])}</p></div>{action}</div>
+    <p>{escape(user['login'])} · 主账号</p></div>{action}</div>
     <dl class="metrics usage-strip" data-glasswork>{''.join(figures)}</dl>{prompt}{payment}
-    <h2>会员方案</h2><p>{explanation}</p>{plans(config, user, blocked, now)}
+    <h2 id="plans">会员方案</h2><p>{explanation}</p>{plans(config, user, blocked, now)}
     <p class="note">AI 每月 1 日按北京时间重置，按发起调用计次，模型费用另由供应商收取。超额后限制新增账号、文件上传或 AI 调用，不删除旧数据。</p>''', wide=True)
 
 

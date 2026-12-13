@@ -4,21 +4,45 @@
   const theme = one('.theme');
   const root = document.documentElement;
   const system = matchMedia('(prefers-color-scheme: dark)');
-  let choice = root.dataset.theme;
+  const appearanceKey = 'creatorhub-appearance';
+  const legacyKey = 'jhub-portal-theme';
+  function readAppearance() {
+    let stored;
+    try { stored = JSON.parse(localStorage.getItem(appearanceKey)); } catch { /* optional */ }
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) stored = {};
+    if (!['light', 'dark', 'system'].includes(stored.theme)) {
+      let legacy;
+      try { legacy = localStorage.getItem(legacyKey); } catch { /* optional */ }
+      stored.theme = ['light', 'dark'].includes(legacy) ? legacy : 'system';
+    }
+    return stored;
+  }
+  let preference = readAppearance();
   const apply = () => {
-    const dark = choice ? choice === 'dark' : system.matches;
+    const dark = preference.theme === 'system' ? system.matches : preference.theme === 'dark';
+    root.dataset.themeMode = preference.theme;
     root.dataset.theme = dark ? 'dark' : 'light';
+    root.dataset.transparency = preference.transparency === 'reduced' ? 'reduced' : 'system';
+    root.dataset.motion = preference.motion === 'reduced' ? 'reduced' : 'system';
     theme.title = dark ? '切换到浅色模式' : '切换到深色模式';
     theme.setAttribute('aria-label', theme.title);
   };
   apply();
   theme.hidden = false;
   theme.onclick = () => {
-    choice = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    preference = { ...readAppearance(), theme: root.dataset.theme === 'dark' ? 'light' : 'dark' };
     apply();
-    try { localStorage.setItem('jhub-portal-theme', choice); } catch { /* optional */ }
+    try { localStorage.setItem(appearanceKey, JSON.stringify(preference)); } catch { /* optional */ }
   };
-  system.addEventListener('change', apply);
+  system.addEventListener('change', () => { if (preference.theme === 'system') apply(); });
+  function sync() {
+    preference = readAppearance();
+    apply();
+  }
+  window.addEventListener('storage', event => {
+    if ([appearanceKey, legacyKey, null].includes(event.key)) sync();
+  });
+  window.addEventListener('pageshow', event => { if (event.persisted) sync(); });
 
   const reveal = one('#reveal');
   if (reveal) {
@@ -42,7 +66,7 @@
   let current = slides.findIndex(slide => slide.getAttribute('aria-hidden') === 'false');
   let target = current;
   let sequence = 0;
-  let playing = !reducedMotion.matches;
+  let playing = !reducedMotion.matches && preference.motion !== 'reduced';
   let timer;
 
   function schedule() {
@@ -114,6 +138,9 @@
   });
   document.addEventListener('visibilitychange', schedule);
   reducedMotion.addEventListener('change', event => { if (event.matches) pause(); });
+  new MutationObserver(() => {
+    if (preference.motion === 'reduced' && playing) pause();
+  }).observe(root, { attributes:true, attributeFilter:['data-motion'] });
 
   const surface = reel.querySelector('.frames');
   let gesture;

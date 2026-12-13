@@ -223,7 +223,7 @@ function SectionTabs({ group, platform, globalMode }) {
     }
   }, [value]);
   return <Tabs.Root ref={root} value={value} onValueChange={setValue} className="wb-tabs">
-    <Tabs.List ref={list} className="wb-tablist" aria-label={visible.map(item => item.label).join("、")} onKeyDown={e => {
+    <Tabs.List ref={list} className="wb-tablist" data-glasswork="" aria-label={visible.map(item => item.label).join("、")} onKeyDown={e => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const tabs = [...list.current.querySelectorAll('[role="tab"]:not(:disabled)')];
       const idx = tabs.indexOf(e.target);

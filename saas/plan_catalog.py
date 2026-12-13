@@ -10,6 +10,7 @@ from .database import database
 
 PLAN_CODES = ('free', 'pro', 'business')
 NAME_MAX = 40
+SEATS_MAX = 100
 QUOTA_MAX = 4_294_967_295  # INT UNSIGNED in the plans table.
 MIN_PAID_CENTS = 500
 MAX_PAID_CENTS = 99_999_999
@@ -23,6 +24,7 @@ class Plan:
     gib: int
     ai: int
     revision: int = 0
+    seats: int = 0
 
 
 class PlanConflict(Denied):
@@ -35,7 +37,7 @@ def read_plans(db=None):
             return read_plans(connection)
 
     plans = {}
-    for row in db.execute('SELECT code, name, cents, accounts, gib, ai, revision FROM plans ORDER BY position'):
+    for row in db.execute('SELECT code, name, cents, accounts, gib, ai, revision, seats FROM plans ORDER BY position'):
         code = row['code']
         cents = row['cents']
         if code == 'free':
@@ -46,7 +48,7 @@ def read_plans(db=None):
             cents = int(os.getenv(variable) or cents)
             if not MIN_PAID_CENTS <= cents <= MAX_PAID_CENTS:
                 raise ValueError(f'{variable} 必须为 {MIN_PAID_CENTS}–{MAX_PAID_CENTS} 分的整数')
-        plans[code] = Plan(row['name'], cents, row['accounts'], row['gib'], row['ai'], row['revision'])
+        plans[code] = Plan(row['name'], cents, row['accounts'], row['gib'], row['ai'], row['revision'], row['seats'])
     if set(plans) != set(PLAN_CODES):
         raise RuntimeError('套餐基础数据不完整，请检查 Flyway 迁移状态')
     return plans
@@ -72,7 +74,7 @@ def _quota(value, label):
 
 def _audit_changes(previous, updated):
     fields = (('name', '名称'), ('cents', '价格（分）'), ('accounts', '平台账号'),
-              ('gib', '存储（GiB）'), ('ai', '每月 AI 调用'))
+              ('seats', '子账户名额'), ('gib', '存储（GiB）'), ('ai', '每月 AI 调用'))
     changes = []
     for field, label in fields:
         before, after = getattr(previous, field), getattr(updated, field)
@@ -92,9 +94,12 @@ def configure(token, form):
     if not 1 <= len(name) <= NAME_MAX or not name.isprintable():
         raise Denied(f'方案名称须为 1–{NAME_MAX} 个可显示字符。')
     cents = _price_cents(code, form.get('price', '').strip())
+    seats = _quota(form.get('seats', ''), '子账户名额')
+    if seats > SEATS_MAX or (code == 'free' and seats):
+        raise Denied(f'付费档可设置 0–{SEATS_MAX} 个子账户，免费档固定为 0。')
     updated = Plan(name, cents, _quota(form.get('accounts', ''), '平台账号数'),
                    _quota(form.get('gib', ''), '存储空间'), _quota(form.get('ai', ''), '每月 AI 调用数'),
-                   int(version))
+                   int(version), seats)
     current = form.get('current')
     if not isinstance(current, str) or not 1 <= len(current) <= 128:
         raise Denied('请输入管理员当前密码。')
@@ -105,9 +110,9 @@ def configure(token, form):
             raise PlanConflict('此方案已由其他操作更新。请核对最新配置后重新保存。')
         if previous.revision and previous == updated:
             return
-        result = db.execute('''UPDATE plans SET name=%s, cents=%s, accounts=%s, gib=%s, ai=%s,
+        result = db.execute('''UPDATE plans SET name=%s, cents=%s, accounts=%s, gib=%s, ai=%s, seats=%s,
                                revision=revision+1 WHERE code=%s AND revision=%s''',
-                            (name, cents, updated.accounts, updated.gib, updated.ai, code, updated.revision))
+                            (name, cents, updated.accounts, updated.gib, updated.ai, seats, code, updated.revision))
         if result.rowcount != 1:
             raise PlanConflict('此方案已由其他操作更新。请核对最新配置后重新保存。')
         audit(db, ADMIN, '更新会员方案', code, _audit_changes(previous, updated))

@@ -84,7 +84,9 @@
     const text = detail + '不生成订单，不计入实收。';
     if (hint.textContent !== text) hint.textContent = text;
     days.disabled = cancel;
-    return cancel ? detail : plan.selectedOptions[0].textContent + ' · ' + days.value + ' 天。' + detail;
+    const seats = cancel || (renewing && form.dataset.current !== plan.value)
+      ? '子账户名额可能减少，请先核对团队成员。' : '';
+    return (cancel ? detail : plan.selectedOptions[0].textContent + ' · ' + days.value + ' 天。' + detail) + seats;
   }
   for (const form of document.querySelectorAll('form.grant')) {
     // WebKit fires password change between pointerdown and click. Replacing
@@ -98,16 +100,18 @@
     preview(form);
   }
   const warnings = {
-    reset: '原密码和现有登录会话将立即失效。临时密码仅显示一次。',
-    disable: '会员将无法登录。已提交的后台任务仍会继续，数据和工作台将保留。',
-    enable: '该会员将恢复登录权限。',
+    reset: '此账号的原密码和现有登录会话将立即失效。临时密码仅显示一次。',
+    disable: '此账号将无法登录。暂停主账号也会暂停关联子账户。已提交的任务仍会继续，数据和工作台将保留。',
+    enable: '此账号将恢复登录权限。',
+    remove: '移除子账户将回收其全部授权，此操作无法撤回。',
+    assign: '本次选择将立即替换此账号的全部授权。',
   };
   for (const form of document.querySelectorAll('form[data-member]')) {
     let confirmed = false;
     form.addEventListener('submit', event => {
       if (confirmed) return;
       const button = event.submitter;
-      if (!button) return;
+      if (!button || (button.value !== 'grant' && !Object.hasOwn(warnings, button.value))) return;
       const info = button.value === 'grant' ? preview(form) : warnings[button.value];
       const message = form.dataset.member + ' · ' + info;
       if (!dialog.showModal) {
@@ -115,6 +119,7 @@
         return;
       }
       event.preventDefault();
+      dialog.classList.toggle('destructive', ['disable', 'remove'].includes(button.value));
       dialog.querySelector('h2').textContent = '确认' + button.textContent;
       dialog.querySelector('p').textContent = message;
       dialog.returnValue = '';

@@ -29,18 +29,18 @@ class Store:
         self.connection = sqlite3.connect(':memory:')
         self.connection.row_factory = sqlite3.Row
         self.connection.executescript("""
-            CREATE TABLE owners(slot PRIMARY KEY,login,label,workspace,active DEFAULT 1,temporary DEFAULT 0,
+            CREATE TABLE owners(slot PRIMARY KEY,login,label,workspace,parent_slot,active DEFAULT 1,temporary DEFAULT 0,
                 salt,verifier,plan DEFAULT 'free',valid_until DEFAULT 0,gift_plan,gift_until DEFAULT 0);
             CREATE TABLE sessions(digest,slot,expires);
-            CREATE TABLE plans(code,name,cents,accounts,gib,ai,position,revision DEFAULT 1);
+            CREATE TABLE plans(code,name,cents,accounts,gib,ai,position,revision DEFAULT 1,seats DEFAULT 0);
             CREATE TABLE ai_usage(slot,month,ai);
             CREATE TABLE audit(created,actor,action,target,detail);
             CREATE TABLE payment_events(event_id PRIMARY KEY,received,order_id);
             CREATE TABLE orders(seq INTEGER PRIMARY KEY,id UNIQUE,slot,plan,plan_name,cents,channel,created,
                 status DEFAULT 'pending',checkout,checkout_url,reference UNIQUE,paid,ends,refunded DEFAULT 0,
                 refund_ref UNIQUE,instructions,pending_slot AS (CASE WHEN status='pending' THEN slot END) UNIQUE);
-            INSERT INTO plans VALUES ('free','免费版',0,3,2,50,1,1),('pro','专业版',9900,20,50,2000,2,1),
-                ('business','企业版',39900,100,200,10000,3,1);
+            INSERT INTO plans VALUES ('free','免费版',0,3,2,50,1,1,0),('pro','专业版',9900,20,50,2000,2,1,3),
+                ('business','企业版',39900,100,200,10000,3,1,10);
             INSERT INTO owners(slot,login,label,workspace,verifier) VALUES ('member','demo','会员','team-a',NULL),
                 ('admin','admin','管理员',NULL,X'01');
         """)

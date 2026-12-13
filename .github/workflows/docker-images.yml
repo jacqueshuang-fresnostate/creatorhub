@@ -93,11 +93,16 @@ jobs:
           url=http://127.0.0.1:18080
           curl -fsS -H 'Host: localhost:18080' "$url/" -o /tmp/portal.html
           grep -q '会员登录' /tmp/portal.html
+          for asset in portal.css forms.css console.css team.css portal.js forms.js console.js team.js glasswork.css glasswork.js; do
+            curl -fsS -H 'Host: localhost:18080' "$url/_hub/$asset" -o /dev/null
+          done
           curl -fsS -H 'Host: localhost:18080' "$url/_hub/covers/coast.webp" -o /dev/null
           test "$(curl -sS -H 'Host: localhost:18080' -o /dev/null -w '%{http_code}' "$url/api/settings")" = 401
           test "$(curl -sS -H 'Host: unknown.localhost:18080' -o /dev/null -w '%{http_code}' "$url/")" = 403
-          stack exec -T gateway python - <<'PY'
-          import re, secrets, httpx
+          member_password=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
+          echo "::add-mask::$member_password"
+          stack exec -T -e CI_MEMBER_PASSWORD="$member_password" gateway python - <<'PY'
+          import os, re, secrets, httpx
           from pathlib import Path
           from saas.database import database
           with database() as db:
@@ -117,7 +122,7 @@ jobs:
               assert admin.post('/password', data={'password':pw,'confirm':pw,**destination}).headers['location'] == '/admin/plans'
               assert '全部会员' in admin.get('/admin').text
               assert '保存方案' in admin.get('/admin/plans').text
-              edit = dict(code='pro', revision='0', name='CI 方案', price='103.50', accounts='22', gib='42', ai='300', current=pw)
+              edit = dict(code='pro', revision='0', name='CI 方案', price='103.50', accounts='22', gib='42', ai='300', seats='2', current=pw)
               assert admin.post('/admin/plans', data=edit).status_code == 303
               assert admin.post('/admin/plans', data=edit).status_code == 409
               assert 'CI 方案' in member.get('/plans').text
@@ -130,7 +135,8 @@ jobs:
               code = re.search(r'<code>([^<]+)</code>', admin.get(receipt).text).group(1)
               assert code not in admin.get(receipt).text
               assert admin.post('/admin/invites', data=payload).status_code == 400
-              form = dict(code=code, label='CI', username='ci-member', password=pw, confirm=pw)
+              member_pw = os.environ['CI_MEMBER_PASSWORD']
+              form = dict(code=code, label='CI', username='ci-member', password=member_pw, confirm=member_pw)
               assert member.post('/join', data=form).status_code == 200
               assert member.post('/join', data=form).status_code == 400
               assert member.post('/login', data=form).status_code == 303
@@ -155,15 +161,100 @@ jobs:
               assert member.post('/logout').status_code == 303
               assert member.get('/api/settings').status_code == 401
           PY
+          # The owner's first /member request binds this disposable workspace. The
+          # fixtures have no login state and are ineligible for platform synchronization.
+          stack exec -T -e JHUB_PASSWORD_FILE=/var/lib/jhub-bridge/access-password team-a python - <<'PY'
+          from app.db import get_session, init_db
+          from app.models import AccountWork, DouyinAccount
+          init_db('data/creatorhub.db')
+          with get_session() as session:
+              for name in ('CI-Alpha', 'CI-Beta'):
+                  account = DouyinAccount(nickname=name, sec_uid=name, status='invalid')
+                  session.add(account)
+                  session.flush()
+                  session.add(AccountWork(account_id=account.id, desc=name + '-work', item_id=name))
+              session.commit()
+          PY
+          stack exec -T -e CI_MEMBER_PASSWORD="$member_password" gateway python - <<'PY'
+          import os, re, secrets, httpx
+          from saas.database import database
+          def client():
+              return httpx.Client(base_url='http://127.0.0.1:8000', trust_env=False, timeout=20,
+                                  headers={'Host':'localhost:18080','Origin':'http://localhost:18080'})
+          def field(html, name):
+              return re.search(r'name="' + name + r'" value="([^"]*)"', html).group(1)
+          pw = os.environ['CI_MEMBER_PASSWORD']
+          team = '/member/team'
+          with client() as owner, client() as child:
+              assert owner.post('/login', data=dict(username='ci-member', password=pw)).status_code == 303
+              page = owner.get(team).text
+              assert 'CI-Alpha' in page and 'CI-Beta' in page
+              allowed, other = re.findall(r'name="account" value="([0-9a-f]{64})"', page)
+              create = dict(action='create', username='ci-child', label='CI child', account=allowed,
+                            current=pw, submission=field(page, 'submission'))
+              result = owner.post(team, data=create)
+              assert result.status_code == 303
+              receipt = result.headers['location']
+              issued = owner.get(receipt).text
+              temporary = re.search(r'<code>([^<]+)</code>', issued).group(1)
+              assert temporary not in owner.get(receipt).text
+              assert owner.post(team, data=create).status_code == 400
+              with database() as db:
+                  grant = db.execute("""SELECT a.account_key FROM team_access a JOIN owners c
+                                        ON a.member=c.slot WHERE c.login='ci-child'""").one()
+                  assert grant['account_key'] == allowed
+              assert child.post('/login', data=dict(username='ci-child', password=temporary)).status_code == 303
+              assert '设置新密码' in child.get('/member').text
+              assert child.get('/workspace').status_code == 403
+              changed = secrets.token_urlsafe(24)
+              assert child.post('/password', data=dict(password=changed, confirm=changed)).status_code == 303
+              assert child.get('/member').headers['location'] == '/workspace'
+              for path in (team, '/member/orders', '/admin', '/admin/plans', '/api/accounts', '/api/settings'):
+                  assert child.get(path).status_code == 403, path
+              for path in (team, '/member/orders', '/admin/members', '/api/accounts'):
+                  assert child.post(path, data={'action':'create'}).status_code == 403, path
+              page = child.get('/workspace').text
+              assert 'CI-Alpha-work' in page and 'CI-Beta' not in page and other not in page
+              assert child.get('/workspace?account=' + other).status_code == 403
+              def edit(key):
+                  data = dict(target=key, action='edit', alias='CI-Edited', tags='CI-tag',
+                              submission=field(child.get('/workspace').text, 'submission'))
+                  return child.post('/workspace', data=data)
+              assert edit(other).status_code == 403
+              assert edit(allowed).status_code == 303
+              edited = child.get('/workspace').text
+              assert 'CI-Edited' in edited and 'CI-tag' in edited
+              def change(action):
+                  page = owner.get(team).text
+                  data = dict(action=action, current=pw,
+                              **{name:field(page, name) for name in ('submission', 'member', 'version')})
+                  result = owner.post(team, data=data)
+                  assert result.status_code == 303
+                  return owner.get(result.headers['location']).text
+              assert '账号授权已更新' in change('assign')
+              assert '暂无授权账号' in child.get('/workspace').text
+              assert child.get('/workspace?account=' + allowed).status_code == 403
+              assert '子账户已暂停' in change('disable')
+              assert child.get('/api/accounts').status_code == 401
+              assert child.post('/login', data=dict(username='ci-child', password=changed)).status_code == 400
+              with database() as db:
+                  assert db.execute('SELECT COUNT(*) AS n FROM team_access').one()['n'] == 0
+                  assert db.execute("SELECT COUNT(*) AS n FROM orders").one()['n'] == 0
+          PY
+          unset member_password
           stack stop gateway mysql
           stack up -d --wait --wait-timeout 180
           stack exec -T gateway python - <<'PY'
           from saas.database import database
           from pathlib import Path
           with database() as db:
-              assert db.execute('SELECT COUNT(*) AS n FROM owners').one()['n'] == 2
+              assert db.execute('SELECT COUNT(*) AS n FROM owners WHERE parent_slot IS NULL').one()['n'] == 2
+              child = db.execute("""SELECT c.active,c.workspace,p.login FROM owners c JOIN owners p
+                                    ON c.parent_slot=p.slot WHERE c.login='ci-child'""").one()
+              assert not child['active'] and child['workspace'] is None and child['login'] == 'ci-member'
               assert db.execute("SELECT workspace FROM owners WHERE login='ci-member'").one()['workspace'] == 'team-a'
               assert db.execute("SELECT cents FROM plans WHERE code='pro'").one()['cents'] == 10350
+              assert db.execute("SELECT seats FROM plans WHERE code='pro'").one()['seats'] == 2
               assert not Path('initial-admin-password').exists()
           PY
       - uses: docker/login-action@v3

@@ -16,7 +16,10 @@
     };
   }
   function read() {
-    try { return normalize(JSON.parse(localStorage.getItem(key))); }
+    try {
+      const stored = JSON.parse(localStorage.getItem(key) || "null");
+      return normalize(stored?.theme ? stored : { ...stored, theme: localStorage.getItem("jhub-portal-theme") });
+    }
     catch (_) { return { ...defaults }; }
   }
   let preference = read();

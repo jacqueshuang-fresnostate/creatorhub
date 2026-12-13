@@ -38,12 +38,22 @@ def _digest(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
+def revoke_access(db, slot, *, children=False):
+    """Also revoke team access when the primary account is suspended or reset."""
+    condition = 'slot=%s'
+    params = (slot,)
+    if children:
+        condition += ' OR slot IN (SELECT slot FROM owners WHERE parent_slot=%s)'
+        params = (slot, slot)
+    db.execute('DELETE FROM sessions WHERE ' + condition, params)
+    db.execute('DELETE FROM mail_codes WHERE ' + condition, params)
+
+
 def _set_password(db, slot: str, password: str, temporary: bool):
     salt = secrets.token_bytes(16)
     db.execute("""UPDATE owners SET salt=%s, verifier=%s, temporary=%s, failures=0, locked_until=0
                   WHERE slot=%s""", (salt, _hash(password, salt), temporary, slot))
-    db.execute("DELETE FROM sessions WHERE slot=%s", (slot,))
-    db.execute("DELETE FROM mail_codes WHERE slot=%s", (slot,))
+    revoke_access(db, slot, children=temporary)
 
 
 def initialize(*, reset_admin=False):
@@ -93,11 +103,12 @@ def sync_security(config):
         db.execute('UPDATE portal_state SET otp=%s WHERE id=1', (fingerprint,))
 
 
-def member_index(pool, query, number, issued_id=None, *, status='', tier='', expiry=''):
+def member_index(pool, query, number, issued_id=None, *, status='', tier='', expiry='', size=10):
     """Filter before paginating. Never load credentials into the console."""
     slots = ','.join('%s' for _ in pool)
     now = int(time.time())
-    filters = ["slot<>%s", "INSTR(LOWER(CONCAT_WS(CHAR(0 USING utf8mb4),slot,login,label,email)),LOWER(%s))>0"]
+    filters = ["slot<>%s", "parent_slot IS NULL",
+               "INSTR(LOWER(CONCAT_WS(CHAR(0 USING utf8mb4),slot,login,label,email)),LOWER(%s))>0"]
     params = [ADMIN, query.strip()]
     if status == 'waiting':
         filters.append(f'(workspace IS NULL OR workspace NOT IN ({slots}))')
@@ -116,28 +127,58 @@ def member_index(pool, query, number, issued_id=None, *, status='', tier='', exp
         params.append(now)
     with database() as db:
         summary = db.execute(f'''SELECT count(*) AS total, COUNT(CASE WHEN valid_until>%s THEN 1 END) AS paid,
-            COUNT(CASE WHEN workspace IN ({slots}) THEN 1 END) AS assigned FROM owners WHERE slot<>%s''',
+            COUNT(CASE WHEN workspace IN ({slots}) THEN 1 END) AS assigned
+            FROM owners WHERE slot<>%s AND parent_slot IS NULL''',
                              (now, *pool, ADMIN)).fetchone()
-        issued = db.execute('SELECT label FROM owners WHERE slot=%s', (issued_id,)).fetchone() if issued_id else None
+        issued = db.execute('SELECT label FROM owners WHERE slot=%s AND parent_slot IS NULL',
+                            (issued_id,)).fetchone() if issued_id else None
+        summary = dict(summary)
+        summary['filtered'] = db.execute(
+            f'SELECT COUNT(*) AS n FROM owners WHERE {" AND ".join(filters)}', tuple(params)).fetchone()['n']
         rows = db.execute(f'''SELECT slot,workspace,login,label,email,temporary,active,plan,valid_until,gift_plan,gift_until,
+            (SELECT COUNT(*) FROM owners c WHERE c.parent_slot=owners.slot AND c.active=1) AS team_active,
+            (SELECT COUNT(*) FROM owners c WHERE c.parent_slot=owners.slot AND c.verifier IS NOT NULL) AS team_total,
             EXISTS(SELECT 1 FROM orders o WHERE o.pending_slot=owners.slot) AS pending
-            FROM owners WHERE {" AND ".join(filters)} ORDER BY seq DESC LIMIT 21 OFFSET %s''',
-                          (*params, 20 * number)).fetchall()
+            FROM owners WHERE {" AND ".join(filters)} ORDER BY seq DESC LIMIT %s OFFSET %s''',
+                          (*params, size, size * number)).fetchall()
         return summary, rows, issued['label'] if issued else ''
 
 
+def effective_user(db, row, now=None):
+    """Check access on each use. Inherit routing and entitlements, never identity."""
+    if not row or not row['active']:
+        return None
+    if row['parent_slot'] is None:
+        return row
+    if now is None:
+        now = int(time.time())
+    parent = db.execute("""SELECT p.workspace,p.binding,p.plan,p.valid_until,p.gift_plan,p.gift_until
+        FROM owners c JOIN owners p ON p.slot=c.parent_slot
+        JOIN plans t ON t.code=(CASE WHEN p.valid_until>%s THEN p.plan WHEN p.gift_until>%s THEN p.gift_plan END)
+        WHERE c.slot=%s AND c.parent_slot=%s AND c.active=1 AND c.workspace IS NULL AND c.verifier=%s
+          AND p.slot<>%s AND p.parent_slot IS NULL AND p.active=1 AND p.temporary=0 AND p.workspace IS NOT NULL
+          AND t.code<>'free' AND t.seats>(
+              SELECT COUNT(*) FROM owners s WHERE s.parent_slot=p.slot AND s.active=1 AND s.seq<c.seq)""",
+        (now, now, row['slot'], row['parent_slot'], row['verifier'], ADMIN)).fetchone()
+    if parent is None:
+        return None
+    return {**row, **parent}
+
+
 def _owner(db, slot: str, token: str):
-    return db.execute("""SELECT o.* FROM owners o JOIN sessions s ON s.slot=o.slot
+    row = db.execute("""SELECT o.* FROM owners o JOIN sessions s ON s.slot=o.slot
         WHERE s.digest=%s AND s.expires>%s AND o.slot=%s AND o.active=1""",
         (_digest(token), int(time.time()), slot)).fetchone()
+    return effective_user(db, row)
 
 
 def session_user(token: str):
     if not token or len(token) > 100:
         return None
     with database() as db:
-        return db.execute("""SELECT o.* FROM owners o JOIN sessions s ON s.slot=o.slot
+        row = db.execute("""SELECT o.* FROM owners o JOIN sessions s ON s.slot=o.slot
             WHERE s.digest=%s AND s.expires>%s AND o.active=1""", (_digest(token), int(time.time()))).fetchone()
+        return effective_user(db, row)
 
 
 def _issue(db, slot: str) -> str:
@@ -190,6 +231,8 @@ def login(admin: bool, username: str, password: str, otp_key=b'', otp='') -> str
             if row and row['locked_until'] <= now:
                 step = otp_step(otp_key if admin else b'', otp, now, row['otp_step'])
                 if step is not None and hmac.compare_digest(row['verifier'], candidate):
+                    if not effective_user(db, row, now):
+                        raise Denied('子账户当前不可用，请联系主账号确认套餐和子账户名额。')
                     db.execute('UPDATE owners SET failures=0,locked_until=0,otp_step=%s WHERE slot=%s', (step, slot))
                     audit(db, slot, '登录', slot)
                     return _issue(db, slot)
@@ -242,7 +285,7 @@ def change_password(slot: str, token: str, password: str, confirm: str, current:
 def assign_waiting(db, pool):
     occupied = {r['workspace'] for r in db.execute('SELECT workspace FROM owners WHERE workspace IS NOT NULL')}
     free = [name for name in pool if name not in occupied]
-    waiting = db.execute("""SELECT slot FROM owners WHERE slot<>%s AND active=1 AND workspace IS NULL
+    waiting = db.execute("""SELECT slot FROM owners WHERE slot<>%s AND active=1 AND parent_slot IS NULL AND workspace IS NULL
                             ORDER BY seq LIMIT %s""", (ADMIN, len(free))).fetchall()
     for member, workspace in zip(waiting, free):
         db.execute('UPDATE owners SET workspace=%s WHERE slot=%s', (workspace, member['slot']))
@@ -254,15 +297,20 @@ def provision(pool):
         assign_waiting(db, pool)
 
 
-def create_member(db, pool, username, label, verified=False):
+def _create_identity(db, username, label, *, verified=False, parent_slot=None):
     username, label = username.strip().lower(), label.strip()
     if not 1 <= len(label) <= 48 or not re.fullmatch(r'[a-z0-9][a-z0-9._@+-]{2,79}', username):
         raise Denied('请填写会员名称和有效的登录账号（3–80 位英文、数字或邮箱）。')
     if db.execute('SELECT 1 FROM owners WHERE login=%s OR email=%s', (username, username)).fetchone():
         raise Denied('该账号或邮箱已被使用。')
     member = 'M' + secrets.token_hex(6).upper()
-    db.execute('INSERT INTO owners(slot,login,label,email,binding) VALUES(%s,%s,%s,%s,%s)',
-               (member, username, label, username if verified else None, secrets.token_hex(32)))
+    db.execute('INSERT INTO owners(slot,login,label,email,binding,parent_slot) VALUES(%s,%s,%s,%s,%s,%s)',
+               (member, username, label, username if verified else None, secrets.token_hex(32), parent_slot))
+    return member
+
+
+def create_member(db, pool, username, label, verified=False):
+    member = _create_identity(db, username, label, verified=verified)
     assign_waiting(db, pool)
     return member
 
@@ -366,13 +414,13 @@ def manage(token, pool, form):
         if action == 'create':
             slot = create_member(db, pool, form.get('username', ''), form.get('label', ''))
         else:
-            row = db.execute('SELECT * FROM owners WHERE slot=%s AND slot<>%s', (slot, ADMIN)).fetchone()
+            row = db.execute('SELECT * FROM owners WHERE slot=%s AND slot<>%s AND parent_slot IS NULL',
+                             (slot, ADMIN)).fetchone()
             if not row:
                 raise Denied('会员不存在。')
             if action in ('disable', 'enable'):
                 db.execute('UPDATE owners SET active=%s WHERE slot=%s', (action == 'enable', slot))
-                db.execute('DELETE FROM sessions WHERE slot=%s', (slot,))
-                db.execute('DELETE FROM mail_codes WHERE slot=%s', (slot,))
+                revoke_access(db, slot, children=True)
                 audit(db, ADMIN, '恢复会员' if action == 'enable' else '暂停会员', slot)
                 assign_waiting(db, pool)
                 return None
